@@ -1,8 +1,10 @@
 package http
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +50,31 @@ func TestEmailVerifyRequiresAuth(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/auth/email/verify", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("verify without jwt: got %d", rec.Code)
+	}
+}
+
+func TestLoginRateLimitReturnsJSON(t *testing.T) {
+	t.Parallel()
+	h := NewRouter(nil, RouterOptions{})
+	var rec *httptest.ResponseRecorder
+	for range 6 {
+		rec = httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/login", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(rec, req)
+	}
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("got %d body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json: %v body %s", err, rec.Body.String())
+	}
+	if body.Error.Code != "otp_rate_limited" {
+		t.Fatalf("code: %s", body.Error.Code)
 	}
 }
