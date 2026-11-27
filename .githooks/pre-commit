@@ -1,0 +1,64 @@
+#!/bin/sh
+# Pre-commit gate: lint new/changed Go, tests, build, vuln scan.
+set -eu
+
+if ! command -v git >/dev/null 2>&1; then
+	echo "error: git not found. Install git first." >&2
+	exit 1
+fi
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! command -v go >/dev/null 2>&1; then
+	echo "error: go not found. Install from https://go.dev/dl/" >&2
+	exit 1
+fi
+
+# `go install` lands in GOBIN or GOPATH/bin, which is often not on PATH.
+gobin="$(go env GOBIN)"
+gopath="$(go env GOPATH)"
+if [ -n "$gobin" ]; then
+	PATH="${gobin}:${PATH}"
+fi
+if [ -n "$gopath" ]; then
+	PATH="${gopath}/bin:${PATH}"
+fi
+export PATH
+
+if ! command -v golangci-lint >/dev/null 2>&1; then
+	echo "error: golangci-lint not found. Install with: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest" >&2
+	exit 1
+fi
+
+if ! command -v govulncheck >/dev/null 2>&1; then
+	echo "error: govulncheck not found. Install with: go install golang.org/x/vuln/cmd/govulncheck@latest" >&2
+	exit 1
+fi
+
+echo "==> lint (new/changed vs HEAD)"
+# Existing issues on HEAD do not block; only the commit's new/changed code is gated.
+golangci-lint run --new-from-rev=HEAD
+
+echo "==> test"
+go test ./...
+
+echo "==> build"
+go build ./...
+
+echo "==> vuln"
+# gosec already fail-closes on code issues. govulncheck exit 3 means vulns found
+# (currently stdlib patch CVEs on this toolchain); do not block the commit.
+# Any other non-zero (vuln DB / network / tool error) still fails closed.
+set +e
+govulncheck ./...
+vuln_status=$?
+set -e
+if [ "$vuln_status" -eq 3 ]; then
+	echo "warning: govulncheck reported vulnerabilities (not failing the commit)." >&2
+	echo "warning: run 'make vuln' for a hard gate; upgrade Go if findings are in stdlib." >&2
+elif [ "$vuln_status" -ne 0 ]; then
+	echo "error: govulncheck could not complete (exit $vuln_status). Fix connectivity and retry." >&2
+	exit 1
+fi
+
+echo "==> pre-commit ok"
