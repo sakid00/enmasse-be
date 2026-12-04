@@ -22,6 +22,7 @@ type Config struct {
 	JWTAccessSecret  string        `env:"JWT_ACCESS_SECRET,required"`
 	JWTIssuer        string        `env:"JWT_ISSUER" envDefault:"https://api.enmasse.id"`
 	JWTAccessExpiry  time.Duration `env:"JWT_ACCESS_EXPIRY" envDefault:"8h"`
+	JWTPortalExpiry  time.Duration `env:"JWT_PORTAL_EXPIRY" envDefault:"1h"`
 	JWTServiceSecret string        `env:"JWT_SERVICE_SECRET,required"`
 
 	TurnstileSecret         string `env:"TURNSTILE_SECRET_KEY" envDefault:"1x0000000000000000000000000000000AA"`
@@ -47,7 +48,7 @@ type Config struct {
 	SMTPPass string `env:"SMTP_PASS"`
 	SMTPFrom string `env:"SMTP_FROM" envDefault:"hello@enmasse.id"`
 
-	CORSOrigins string `env:"CORS_ORIGINS" envDefault:"http://localhost:3000"`
+	CORSOrigins string `env:"CORS_ORIGINS" envDefault:"http://localhost:8000"`
 }
 
 func Load() (*Config, error) {

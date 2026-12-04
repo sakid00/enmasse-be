@@ -17,7 +17,7 @@ api.{$ENMASSE_DOMAIN} {
 	@notLocalhost not host localhost 127.0.0.1
 	header @notLocalhost Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
-	@private path /v1/internal /v1/internal/* /v1/admin /v1/admin/* /swagger /swagger/*
+	@private path /v1/internal /v1/internal/* /v1/portal /v1/portal/* /v1/admin /v1/admin/* /swagger /swagger/*
 	handle @private {
 		respond 404
 	}
@@ -44,6 +44,29 @@ internal.api.{$ENMASSE_DOMAIN} {
 		reverse_proxy api:8081
 	}
 	handle /v1/internal* {
+		reverse_proxy api:8081
+	}
+	handle {
+		respond 404
+	}
+}
+
+portal.api.{$ENMASSE_DOMAIN} {
+	encode gzip zstd
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	@notLocalhost not host localhost 127.0.0.1
+	header @notLocalhost Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	handle /health {
+		reverse_proxy api:8081
+	}
+	handle /v1/portal* {
 		reverse_proxy api:8081
 	}
 	handle {

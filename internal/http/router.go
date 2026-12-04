@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 
+	"github.com/sakid00/enmasse-be/internal/domain"
 	"github.com/sakid00/enmasse-be/internal/http/handlers"
 	mw "github.com/sakid00/enmasse-be/internal/http/middleware"
 	"github.com/sakid00/enmasse-be/internal/service"
@@ -19,7 +20,7 @@ type RouterOptions struct {
 	JWTServiceSecret string
 }
 
-func NewRouter(authSvc *service.AuthService, opts RouterOptions) http.Handler {
+func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, opts RouterOptions) http.Handler {
 	r := chi.NewRouter()
 	r.Use(chiMiddleware.RequestID)
 	r.Use(chiMiddleware.RealIP)
@@ -30,6 +31,12 @@ func NewRouter(authSvc *service.AuthService, opts RouterOptions) http.Handler {
 	authH := handlers.NewAuthHandler(authSvc)
 	meH := handlers.NewMeHandler(authSvc)
 	intH := handlers.NewInternalHandler(authSvc)
+	portalAuth := handlers.NewPortalAuthHandler(portalSvc)
+	portalProfile := handlers.NewPortalProfileHandler(portalSvc)
+	portalUsers := handlers.NewPortalUsersHandler(portalSvc)
+	portalRoles := handlers.NewPortalRolesHandler(portalSvc)
+	portalPerms := handlers.NewPortalPermissionsHandler(portalSvc)
+	portalLogs := handlers.NewPortalActivityHandler(portalSvc)
 
 	r.Get("/health", handlers.Health)
 
@@ -63,6 +70,52 @@ func NewRouter(authSvc *service.AuthService, opts RouterOptions) http.Handler {
 			r.Get("/profile-status/{id}", intH.ProfileStatus)
 			r.Get("/artists/{id}", intH.Artist)
 			r.Get("/vendors/{id}", intH.Vendor)
+		})
+
+		r.Route("/portal", func(r chi.Router) {
+			r.With(handlers.RateLimit(30, time.Minute)).Get("/password-key", portalAuth.PasswordKey)
+			r.With(handlers.RateLimit(10, 10*time.Minute)).Post("/email/status", portalAuth.EmailStatus)
+			r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/login", portalAuth.Login)
+			r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/set", portalAuth.SetPassword)
+			r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/forgot", portalAuth.ForgotPassword)
+			r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/reset", portalAuth.ResetPassword)
+			r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/otp/resend", portalAuth.ResendOTP)
+			r.Group(func(r chi.Router) {
+				r.Use(mw.PortalJWT(opts.JWTAccessSecret, opts.JWTIssuer))
+				var loader mw.PortalLoader
+				if portalSvc != nil {
+					loader = portalSvc
+				}
+				r.Use(mw.PortalIdentity(loader))
+				r.Get("/profile", portalProfile.Get)
+				r.Patch("/profile", portalProfile.Patch)
+
+				r.With(mw.RequirePermission(domain.PermUsersRead)).Get("/users", portalUsers.List)
+				r.With(
+					handlers.RateLimit(10, 10*time.Minute),
+					mw.RequirePermission(domain.PermUsersCreate),
+				).Post("/users", portalUsers.Create)
+				r.With(mw.RequirePermission(domain.PermUsersRead)).Get("/users/{id}", portalUsers.Get)
+				r.With(mw.RequirePermission(domain.PermUsersUpdate)).Patch("/users/{id}", portalUsers.Patch)
+				r.With(mw.RequirePermission(domain.PermUsersDelete)).Delete("/users/{id}", portalUsers.Delete)
+				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/users/{id}/roles", portalUsers.ListRoles)
+				r.With(mw.RequirePermission(domain.PermRolesAssign)).Put("/users/{id}/roles", portalUsers.ReplaceRoles)
+
+				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/roles", portalRoles.List)
+				r.With(mw.RequirePermission(domain.PermRolesCreate)).Post("/roles", portalRoles.Create)
+				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/roles/{id}", portalRoles.Get)
+				r.With(mw.RequirePermission(domain.PermRolesUpdate)).Patch("/roles/{id}", portalRoles.Patch)
+				r.With(mw.RequirePermission(domain.PermRolesDelete)).Delete("/roles/{id}", portalRoles.Delete)
+				r.With(mw.RequirePermission(domain.PermRolesUpdate)).Put("/roles/{id}/permissions", portalRoles.ReplacePermissions)
+
+				r.With(mw.RequirePermission(domain.PermPermissionsRead)).Get("/permissions", portalPerms.List)
+				r.With(mw.RequirePermission(domain.PermPermissionsCreate)).Post("/permissions", portalPerms.Create)
+				r.With(mw.RequirePermission(domain.PermPermissionsRead)).Get("/permissions/{id}", portalPerms.Get)
+				r.With(mw.RequirePermission(domain.PermPermissionsUpdate)).Patch("/permissions/{id}", portalPerms.Patch)
+				r.With(mw.RequirePermission(domain.PermPermissionsDelete)).Delete("/permissions/{id}", portalPerms.Delete)
+
+				r.With(mw.RequirePermission(domain.PermActivityLogsRead)).Get("/activity-logs", portalLogs.List)
+			})
 		})
 	})
 

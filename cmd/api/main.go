@@ -85,7 +85,8 @@ func main() {
 		slog.Warn("turnstile: TURNSTILE_SECRET_KEY looks like a widget site key; Siteverify will fail. Use the Cloudflare secret, or the dummy 1x0000000000000000000000000000000AA locally")
 	}
 	authSvc := service.NewAuthService(db, cfg, turnstile.New(cfg), mailer, wrap)
-	handler := apphttp.NewRouter(authSvc, apphttp.RouterOptions{
+	portalSvc := service.NewPortalService(db, cfg, authSvc)
+	handler := apphttp.NewRouter(authSvc, portalSvc, apphttp.RouterOptions{
 		CORSOrigins:      cfg.CORSOrigins,
 		JWTAccessSecret:  cfg.JWTAccessSecret,
 		JWTIssuer:        cfg.JWTIssuer,

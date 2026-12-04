@@ -5,11 +5,26 @@
 package store
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type ActivityLog struct {
+	ID         uuid.UUID        `json:"id"`
+	UserID     *uuid.UUID       `json:"user_id"`
+	Action     string           `json:"action"`
+	ObjectType string           `json:"object_type"`
+	ObjectID   *uuid.UUID       `json:"object_id"`
+	Reason     *string          `json:"reason"`
+	BeforeJson *json.RawMessage `json:"before_json"`
+	AfterJson  *json.RawMessage `json:"after_json"`
+	RequestID  *string          `json:"request_id"`
+	Ip         *string          `json:"ip"`
+	CreatedAt  time.Time        `json:"created_at"`
+}
 
 type Artist struct {
 	ID                   uuid.UUID  `json:"id"`
@@ -58,6 +73,36 @@ type PasswordToken struct {
 	CreatedAt time.Time          `json:"created_at"`
 }
 
+type Permission struct {
+	ID          uuid.UUID `json:"id"`
+	Slug        string    `json:"slug"`
+	Object      string    `json:"object"`
+	Action      string    `json:"action"`
+	Description *string   `json:"description"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type Role struct {
+	ID          uuid.UUID `json:"id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description"`
+	IsSystem    bool      `json:"is_system"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type RolePermission struct {
+	ID           uuid.UUID `json:"id"`
+	RoleID       uuid.UUID `json:"role_id"`
+	PermissionID uuid.UUID `json:"permission_id"`
+	Deleted      bool      `json:"deleted"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type User struct {
 	ID                 uuid.UUID          `json:"id"`
 	Email              string             `json:"email"`
@@ -68,6 +113,31 @@ type User struct {
 	CreatedAt          time.Time          `json:"created_at"`
 	UpdatedAt          time.Time          `json:"updated_at"`
 	EmailVerifiedAt    pgtype.Timestamptz `json:"email_verified_at"`
+}
+
+type UserInternal struct {
+	ID             uuid.UUID `json:"id"`
+	UserID         uuid.UUID `json:"user_id"`
+	FirstName      string    `json:"first_name"`
+	LastName       string    `json:"last_name"`
+	Address        *string   `json:"address"`
+	Province       *string   `json:"province"`
+	City           *string   `json:"city"`
+	District       *string   `json:"district"`
+	WhatsappNumber *string   `json:"whatsapp_number"`
+	Active         bool      `json:"active"`
+	Deleted        bool      `json:"deleted"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type UserRole struct {
+	ID             uuid.UUID  `json:"id"`
+	UserInternalID uuid.UUID  `json:"user_internal_id"`
+	RoleID         uuid.UUID  `json:"role_id"`
+	AssignedBy     *uuid.UUID `json:"assigned_by"`
+	AssignedAt     time.Time  `json:"assigned_at"`
+	Deleted        bool       `json:"deleted"`
 }
 
 type Vendor struct {

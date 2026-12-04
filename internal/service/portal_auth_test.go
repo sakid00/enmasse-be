@@ -1,0 +1,209 @@
+package service_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/sakid00/enmasse-be/internal/config"
+	"github.com/sakid00/enmasse-be/internal/domain"
+	"github.com/sakid00/enmasse-be/internal/mail"
+	"github.com/sakid00/enmasse-be/internal/service"
+	"github.com/sakid00/enmasse-be/internal/turnstile"
+)
+
+func testPortal(t *testing.T) *service.PortalService {
+	t.Helper()
+	cfg := &config.Config{
+		TurnstileSecret: config.DummyTurnstileSecret,
+		JWTAccessSecret: "test-access-secret-32-bytes-minxx",
+		JWTIssuer:       "https://api.enmasse.id",
+		JWTPortalExpiry: time.Hour,
+	}
+	authSvc := service.NewAuthService(nil, cfg, turnstile.New(cfg), mail.Log{}, nil)
+	return service.NewPortalService(nil, cfg, authSvc)
+}
+
+func TestPortalLoginRequiresTurnstile(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.Login(context.Background(), "ada@enmasse.id", "password15chars", "", "", "")
+	if err != domain.ErrTurnstileRequired {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalLoginNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.Login(context.Background(), "ada@enmasse.id", "password15chars", "ok", "", "")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalSetPasswordMinLength(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "shortpassword1")
+	if err != domain.ErrWeakPortalPassword {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestClassifyPortalEmail(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		found       bool
+		hasPassword bool
+		want        string
+	}{
+		{name: "missing user", want: service.EmailAvailable},
+		{name: "in db no password", found: true, want: service.EmailUnclaimed},
+		{name: "in db with password", found: true, hasPassword: true, want: service.EmailRegistered},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := service.ClassifyPortalEmail(tc.found, tc.hasPassword)
+			if got != tc.want {
+				t.Fatalf("got %q want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPortalEmailStatusInvalidEmail(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.EmailStatus(context.Background(), "not-an-email")
+	if err != domain.ErrInvalidEmail {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalEmailStatusNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.EmailStatus(context.Background(), "ada@enmasse.id")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalForgotPasswordAlwaysOK(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	if err := svc.ForgotPassword(context.Background(), "not-an-email"); err != nil {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalForgotPasswordNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	if err := svc.ForgotPassword(context.Background(), "ada@enmasse.id"); err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalResetPasswordMinLength(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.ResetPassword(context.Background(), "ada@enmasse.id", "123456", "shortpassword1")
+	if err != domain.ErrWeakPortalPassword {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalResetPasswordInvalidEmail(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.ResetPassword(context.Background(), "not-an-email", "123456", "password15chars")
+	if err != domain.ErrInvalidOTP {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalResendOTPRejectsSignup(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.ResendOTP(context.Background(), "ada@enmasse.id", domain.OTPSignup)
+	if err != domain.ErrOTPPurpose {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalResendOTPClaimBadEmailOK(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	out, err := svc.ResendOTP(context.Background(), "not-an-email", domain.OTPClaim)
+	if err != nil {
+		t.Fatalf("got %v", err)
+	}
+	if out == nil || !out.OK {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestPortalResendOTPNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.ResendOTP(context.Background(), "ada@enmasse.id", domain.OTPClaim)
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPatchOwnProfileRequiresReason(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.PatchOwnProfile(context.Background(), domain.PortalPrincipal{}, service.PatchOwnProfileInput{}, "", "")
+	ae, ok := domain.IsAppError(err)
+	if !ok || ae.Code != "validation" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSeedGodAdminInvalidEmail(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SeedGodAdmin(context.Background(), "not-an-email")
+	if err != domain.ErrInvalidEmail {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSeedGodAdminNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SeedGodAdmin(context.Background(), "ada@enmasse.id")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestInviteRequiresReason(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.InviteUserInternal(context.Background(), domain.PortalPrincipal{}, service.InviteInternalInput{
+		Email:     "budi@enmasse.id",
+		FirstName: "Budi",
+		LastName:  "Santoso",
+	}, "", "")
+	ae, ok := domain.IsAppError(err)
+	if !ok || ae.Code != "validation" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCreateRoleRequiresReason(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.CreateRole(context.Background(), domain.PortalPrincipal{}, "", "ticketing", "Ticketing", "", "", "")
+	ae, ok := domain.IsAppError(err)
+	if !ok || ae.Code != "validation" {
+		t.Fatalf("got %v", err)
+	}
+}

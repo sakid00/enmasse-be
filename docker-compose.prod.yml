@@ -1,7 +1,7 @@
 # VPS1: API + Caddy. Postgres is DigitalOcean managed — set DATABASE_URL in .env.
 #   docker compose -f docker-compose.prod.yml up --build -d
 #
-# Point DNS A/AAAA for api.$ENMASSE_DOMAIN and internal.api.$ENMASSE_DOMAIN at this VPS.
+# Point DNS A/AAAA for api.$ENMASSE_DOMAIN, internal.api.$ENMASSE_DOMAIN, and portal.api.$ENMASSE_DOMAIN at this VPS.
 # Do not start a local Postgres here. Compose must not override DATABASE_URL.
 
 services:

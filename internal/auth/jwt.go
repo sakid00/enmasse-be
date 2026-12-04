@@ -14,10 +14,11 @@ const (
 	TypService = "service"
 	TypSignup  = "signup"
 
-	AudEnmasse   = "enmasse"
-	AudMassmaker = "massmaker"
-	IssMassmaker = "massmaker"
-	SubMassmaker = "massmaker-bff"
+	AudEnmasse       = "enmasse"
+	AudEnmassePortal = "enmasse-portal"
+	AudMassmaker     = "massmaker"
+	IssMassmaker     = "massmaker"
+	SubMassmaker     = "massmaker-bff"
 )
 
 type AccessClaims struct {
@@ -54,34 +55,44 @@ func MintAccess(secret, issuer, userID, role string, ttl time.Duration) (string,
 }
 
 func ParseAccess(secret, issuer, token string) (*AccessClaims, error) {
-	parsed, err := jwt.ParseWithClaims(token, &AccessClaims{}, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, domain.ErrUnauthorized
-		}
-		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmasse))
-	if err != nil || !parsed.Valid {
+	claims, err := parseHS256(secret, token, &AccessClaims{}, domain.ErrUnauthorized, jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmasse))
+	if err != nil || claims.Typ != TypAccess {
 		return nil, domain.ErrUnauthorized
 	}
-	claims, ok := parsed.Claims.(*AccessClaims)
-	if !ok || claims.Typ != TypAccess {
+	if claims.Role != "artist" && claims.Role != "vendor" {
+		return nil, domain.ErrUnauthorized
+	}
+	return claims, nil
+}
+
+func MintPortalAccess(secret, issuer, userID string, ttl time.Duration) (string, error) {
+	now := time.Now()
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, AccessClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    issuer,
+			Subject:   userID,
+			Audience:  jwt.ClaimStrings{AudEnmasse, AudEnmassePortal},
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
+			ID:        uuid.NewString(),
+		},
+		Role: "internal",
+		Typ:  TypAccess,
+	})
+	return tok.SignedString([]byte(secret))
+}
+
+func ParsePortalAccess(secret, issuer, token string) (*AccessClaims, error) {
+	claims, err := parseHS256(secret, token, &AccessClaims{}, domain.ErrUnauthorized, jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmassePortal))
+	if err != nil || claims.Typ != TypAccess || claims.Role != "internal" {
 		return nil, domain.ErrUnauthorized
 	}
 	return claims, nil
 }
 
 func ParseService(secret, token string) (*ServiceClaims, error) {
-	parsed, err := jwt.ParseWithClaims(token, &ServiceClaims{}, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, domain.ErrUnauthorized
-		}
-		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer(IssMassmaker), jwt.WithAudience(AudEnmasse))
-	if err != nil || !parsed.Valid {
-		return nil, domain.ErrUnauthorized
-	}
-	claims, ok := parsed.Claims.(*ServiceClaims)
-	if !ok || claims.Typ != TypService {
+	claims, err := parseHS256(secret, token, &ServiceClaims{}, domain.ErrUnauthorized, jwt.WithIssuer(IssMassmaker), jwt.WithAudience(AudEnmasse))
+	if err != nil || claims.Typ != TypService {
 		return nil, domain.ErrUnauthorized
 	}
 	return claims, nil
@@ -119,18 +130,30 @@ func MintSignup(secret, issuer, email string, ttl time.Duration) (string, error)
 }
 
 func ParseSignup(secret, issuer, token string) (*SignupClaims, error) {
-	parsed, err := jwt.ParseWithClaims(token, &SignupClaims{}, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, domain.ErrInvalidToken
-		}
-		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmasse))
-	if err != nil || !parsed.Valid {
-		return nil, domain.ErrInvalidToken
-	}
-	claims, ok := parsed.Claims.(*SignupClaims)
-	if !ok || claims.Typ != TypSignup || claims.Subject == "" {
+	claims, err := parseHS256(secret, token, &SignupClaims{}, domain.ErrInvalidToken, jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmasse))
+	if err != nil || claims.Typ != TypSignup || claims.Subject == "" {
 		return nil, domain.ErrInvalidToken
 	}
 	return claims, nil
+}
+
+func parseHS256[C jwt.Claims](secret, token string, claims C, fail error, opts ...jwt.ParserOption) (C, error) {
+	var zero C
+	all := make([]jwt.ParserOption, 0, 1+len(opts))
+	all = append(all, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+	all = append(all, opts...)
+	parsed, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
+		if t.Method != jwt.SigningMethodHS256 {
+			return nil, fail
+		}
+		return []byte(secret), nil
+	}, all...)
+	if err != nil || parsed == nil || !parsed.Valid {
+		return zero, fail
+	}
+	out, ok := parsed.Claims.(C)
+	if !ok {
+		return zero, fail
+	}
+	return out, nil
 }

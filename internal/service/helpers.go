@@ -1,10 +1,18 @@
 package service
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/sakid00/enmasse-be/internal/domain"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
@@ -38,4 +46,228 @@ func userView(user store.User) UserView {
 		Role:          user.Role,
 		EmailVerified: isEmailVerified(user),
 	}
+}
+
+func (s *PortalService) requireDB() error {
+	if s == nil || s.db == nil {
+		return domain.ErrUnavailable
+	}
+	return nil
+}
+
+func (s *PortalService) requireAuthDB() error {
+	if s == nil || s.auth == nil || s.db == nil {
+		return domain.ErrUnavailable
+	}
+	return nil
+}
+
+func (s *PortalService) requireReady(reason string) error {
+	if err := RequireReason(reason); err != nil {
+		return err
+	}
+	return s.requireDB()
+}
+
+func rollback(ctx context.Context, tx pgx.Tx) {
+	_ = tx.Rollback(ctx)
+}
+
+func (s *PortalService) begin(ctx context.Context, wrap string) (pgx.Tx, *store.Queries, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, nil, err
+	}
+	tx, err := s.db.Pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: begin: %w", wrap, err)
+	}
+	return tx, s.db.Queries.WithTx(tx), nil
+}
+
+func commit(ctx context.Context, tx pgx.Tx, wrap string) error {
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", wrap, err)
+	}
+	return nil
+}
+
+func mapNoRows(err error, wrap string) error {
+	return mapNoRowsAs(err, domain.ErrNotFound, wrap)
+}
+
+func mapNoRowsAs(err error, as error, wrap string) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return as
+	}
+	return fmt.Errorf("%s: %w", wrap, err)
+}
+
+func listBy[R, V any](
+	s *PortalService,
+	ctx context.Context,
+	list func(*store.Queries, context.Context) ([]R, error),
+	wrap string,
+	view func(context.Context, *store.Queries, R) (V, error),
+) ([]V, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, err
+	}
+	q := s.db.Queries
+	rows, err := list(q, ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", wrap, err)
+	}
+	items := make([]V, 0, len(rows))
+	for _, row := range rows {
+		v, err := view(ctx, q, row)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, v)
+	}
+	return items, nil
+}
+
+func getBy[R, V any](
+	s *PortalService,
+	ctx context.Context,
+	id uuid.UUID,
+	get func(*store.Queries, context.Context, uuid.UUID) (R, error),
+	wrap string,
+	view func(context.Context, *store.Queries, R) (V, error),
+) (*V, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, err
+	}
+	q := s.db.Queries
+	row, err := get(q, ctx, id)
+	if err != nil {
+		return nil, mapNoRows(err, wrap)
+	}
+	v, err := view(ctx, q, row)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+func loadByIDs[T any](ctx context.Context, ids []uuid.UUID, get func(context.Context, uuid.UUID) (T, error), wrap string) ([]T, error) {
+	out := make([]T, 0, len(ids))
+	seen := map[uuid.UUID]struct{}{}
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		row, err := get(ctx, id)
+		if err != nil {
+			return nil, mapNoRows(err, wrap)
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func nonempty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func mutationLog(
+	ctx context.Context,
+	q *store.Queries,
+	actorID uuid.UUID,
+	action, objectType string,
+	objectID uuid.UUID,
+	reason, requestID, ip string,
+	before, after any,
+) error {
+	var bJSON, aJSON []byte
+	if before != nil {
+		bJSON, _ = json.Marshal(before)
+	}
+	if after != nil {
+		aJSON, _ = json.Marshal(after)
+	}
+	r := strings.TrimSpace(reason)
+	oid := objectID
+	return WriteMutationActivity(ctx, q, ActivityInput{
+		UserID:     &actorID,
+		Action:     action,
+		ObjectType: objectType,
+		ObjectID:   &oid,
+		Reason:     &r,
+		Before:     bJSON,
+		After:      aJSON,
+		RequestID:  strPtr(requestID),
+		IP:         strPtr(ip),
+	})
+}
+
+type internalPatch struct {
+	FirstName      *string
+	LastName       *string
+	Address        *string
+	Province       *string
+	City           *string
+	District       *string
+	WhatsappNumber *string
+	Active         *bool
+}
+
+func applyInternalPatch(cur store.UserInternal, in internalPatch) (store.UpdateUserInternalParams, error) {
+	first, last, err := patchRequiredName(cur.FirstName, cur.LastName, in.FirstName, in.LastName)
+	if err != nil {
+		return store.UpdateUserInternalParams{}, err
+	}
+	wa := cur.WhatsappNumber
+	if in.WhatsappNumber != nil {
+		wa, err = optionalWhatsApp(*in.WhatsappNumber)
+		if err != nil {
+			return store.UpdateUserInternalParams{}, err
+		}
+	}
+	active := cur.Active
+	if in.Active != nil {
+		active = *in.Active
+	}
+	return store.UpdateUserInternalParams{
+		ID:             cur.ID,
+		FirstName:      first,
+		LastName:       last,
+		Address:        patchOptional(cur.Address, in.Address),
+		Province:       patchOptional(cur.Province, in.Province),
+		City:           patchOptional(cur.City, in.City),
+		District:       patchOptional(cur.District, in.District),
+		WhatsappNumber: wa,
+		Active:         active,
+	}, nil
+}
+
+func patchOptional(cur *string, in *string) *string {
+	if in == nil {
+		return cur
+	}
+	return strPtr(strings.TrimSpace(*in))
+}
+
+func patchRequiredName(curFirst, curLast string, first, last *string) (string, string, error) {
+	if first != nil {
+		curFirst = strings.TrimSpace(*first)
+		if curFirst == "" {
+			return "", "", domain.NewAppError(400, "validation", "firstName is required")
+		}
+	}
+	if last != nil {
+		curLast = strings.TrimSpace(*last)
+		if curLast == "" {
+			return "", "", domain.NewAppError(400, "validation", "lastName is required")
+		}
+	}
+	return curFirst, curLast, nil
 }
