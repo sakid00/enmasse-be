@@ -25,6 +25,36 @@ SELECT * FROM artists WHERE user_id = $1;
 -- name: GetArtistByID :one
 SELECT * FROM artists WHERE id = $1;
 
+-- name: ListArtistsWithUsers :many
+SELECT
+    a.*,
+    u.email,
+    u.handle
+FROM artists a
+JOIN users u ON u.id = a.user_id
+ORDER BY a.created_at DESC
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountArtists :one
+SELECT count(*)::bigint
+FROM artists a
+JOIN users u ON u.id = a.user_id;
+
+-- name: GetArtistWithUser :one
+SELECT
+    a.*,
+    u.email,
+    u.handle
+FROM artists a
+JOIN users u ON u.id = a.user_id
+WHERE a.id = $1;
+
+-- name: UpdateArtistParticipatedEvents :one
+UPDATE artists
+SET participated_events = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
 -- name: UpdateArtistProfile :one
 UPDATE artists
 SET

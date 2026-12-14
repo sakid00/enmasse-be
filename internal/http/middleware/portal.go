@@ -73,6 +73,21 @@ func PortalIdentity(loader PortalLoader) func(http.Handler) http.Handler {
 	}
 }
 
+func RequireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, err := PrincipalFromCtx(r.Context())
+		if err != nil {
+			writeAuthError(w, domain.ErrUnauthorized)
+			return
+		}
+		if !p.CanReadActivity() {
+			writeAuthError(w, domain.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func RequirePermission(slug string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

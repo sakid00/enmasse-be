@@ -7,9 +7,23 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const countVendors = `-- name: CountVendors :one
+SELECT count(*)::bigint
+FROM vendors v
+JOIN users u ON u.id = v.user_id
+`
+
+func (q *Queries) CountVendors(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countVendors)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const createVendor = `-- name: CreateVendor :one
 INSERT INTO vendors (user_id, name, city)
@@ -101,6 +115,139 @@ func (q *Queries) GetVendorByUserID(ctx context.Context, userID uuid.UUID) (Vend
 		&i.Bio,
 	)
 	return i, err
+}
+
+const getVendorWithUser = `-- name: GetVendorWithUser :one
+SELECT
+    v.id, v.user_id, v.name, v.city, v.created_at, v.updated_at, v.pic_name, v.whatsapp, v.address, v.province, v.province_code, v.city_code, v.district, v.district_code, v.photo_url, v.bio,
+    u.email,
+    u.handle
+FROM vendors v
+JOIN users u ON u.id = v.user_id
+WHERE v.id = $1
+`
+
+type GetVendorWithUserRow struct {
+	ID           uuid.UUID `json:"id"`
+	UserID       uuid.UUID `json:"user_id"`
+	Name         string    `json:"name"`
+	City         string    `json:"city"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	PicName      *string   `json:"pic_name"`
+	Whatsapp     *string   `json:"whatsapp"`
+	Address      *string   `json:"address"`
+	Province     *string   `json:"province"`
+	ProvinceCode *string   `json:"province_code"`
+	CityCode     *string   `json:"city_code"`
+	District     *string   `json:"district"`
+	DistrictCode *string   `json:"district_code"`
+	PhotoUrl     *string   `json:"photo_url"`
+	Bio          *string   `json:"bio"`
+	Email        string    `json:"email"`
+	Handle       string    `json:"handle"`
+}
+
+func (q *Queries) GetVendorWithUser(ctx context.Context, id uuid.UUID) (GetVendorWithUserRow, error) {
+	row := q.db.QueryRow(ctx, getVendorWithUser, id)
+	var i GetVendorWithUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.City,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PicName,
+		&i.Whatsapp,
+		&i.Address,
+		&i.Province,
+		&i.ProvinceCode,
+		&i.CityCode,
+		&i.District,
+		&i.DistrictCode,
+		&i.PhotoUrl,
+		&i.Bio,
+		&i.Email,
+		&i.Handle,
+	)
+	return i, err
+}
+
+const listVendorsWithUsers = `-- name: ListVendorsWithUsers :many
+SELECT
+    v.id, v.user_id, v.name, v.city, v.created_at, v.updated_at, v.pic_name, v.whatsapp, v.address, v.province, v.province_code, v.city_code, v.district, v.district_code, v.photo_url, v.bio,
+    u.email,
+    u.handle
+FROM vendors v
+JOIN users u ON u.id = v.user_id
+ORDER BY v.created_at DESC
+LIMIT $2 OFFSET $1
+`
+
+type ListVendorsWithUsersParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageLimit  int32 `json:"page_limit"`
+}
+
+type ListVendorsWithUsersRow struct {
+	ID           uuid.UUID `json:"id"`
+	UserID       uuid.UUID `json:"user_id"`
+	Name         string    `json:"name"`
+	City         string    `json:"city"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	PicName      *string   `json:"pic_name"`
+	Whatsapp     *string   `json:"whatsapp"`
+	Address      *string   `json:"address"`
+	Province     *string   `json:"province"`
+	ProvinceCode *string   `json:"province_code"`
+	CityCode     *string   `json:"city_code"`
+	District     *string   `json:"district"`
+	DistrictCode *string   `json:"district_code"`
+	PhotoUrl     *string   `json:"photo_url"`
+	Bio          *string   `json:"bio"`
+	Email        string    `json:"email"`
+	Handle       string    `json:"handle"`
+}
+
+func (q *Queries) ListVendorsWithUsers(ctx context.Context, arg ListVendorsWithUsersParams) ([]ListVendorsWithUsersRow, error) {
+	rows, err := q.db.Query(ctx, listVendorsWithUsers, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVendorsWithUsersRow{}
+	for rows.Next() {
+		var i ListVendorsWithUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.City,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PicName,
+			&i.Whatsapp,
+			&i.Address,
+			&i.Province,
+			&i.ProvinceCode,
+			&i.CityCode,
+			&i.District,
+			&i.DistrictCode,
+			&i.PhotoUrl,
+			&i.Bio,
+			&i.Email,
+			&i.Handle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateVendor = `-- name: UpdateVendor :one

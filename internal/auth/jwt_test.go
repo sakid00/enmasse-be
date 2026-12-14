@@ -37,6 +37,18 @@ func TestServiceRejectsAccess(t *testing.T) {
 	}
 }
 
+func TestEnmasseServiceRejectsMassmakerParser(t *testing.T) {
+	t.Parallel()
+	const secret = "test-service-secret-32-bytes-min"
+	tok, err := auth.MintEnmasseService(secret, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.ParseService(secret, tok); err == nil {
+		t.Fatal("Enmasse→Massmaker token must not parse as Massmaker→Enmasse service")
+	}
+}
+
 func TestServiceRoundTrip(t *testing.T) {
 	t.Parallel()
 	const secret = "test-service-secret-32-bytes-min"

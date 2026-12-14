@@ -9,6 +9,30 @@ SELECT * FROM vendors WHERE user_id = $1;
 -- name: GetVendorByID :one
 SELECT * FROM vendors WHERE id = $1;
 
+-- name: ListVendorsWithUsers :many
+SELECT
+    v.*,
+    u.email,
+    u.handle
+FROM vendors v
+JOIN users u ON u.id = v.user_id
+ORDER BY v.created_at DESC
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountVendors :one
+SELECT count(*)::bigint
+FROM vendors v
+JOIN users u ON u.id = v.user_id;
+
+-- name: GetVendorWithUser :one
+SELECT
+    v.*,
+    u.email,
+    u.handle
+FROM vendors v
+JOIN users u ON u.id = v.user_id
+WHERE v.id = $1;
+
 -- name: UpdateVendor :one
 UPDATE vendors
 SET name = $2,

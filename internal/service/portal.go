@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/sakid00/enmasse-be/internal/config"
 	"github.com/sakid00/enmasse-be/internal/domain"
+	"github.com/sakid00/enmasse-be/internal/massmaker"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
@@ -18,10 +20,15 @@ type PortalService struct {
 	db   *store.DB
 	cfg  *config.Config
 	auth *AuthService
+	mm   *massmaker.Client
 }
 
 func NewPortalService(db *store.DB, cfg *config.Config, auth *AuthService) *PortalService {
-	return &PortalService{db: db, cfg: cfg, auth: auth}
+	s := &PortalService{db: db, cfg: cfg, auth: auth}
+	if cfg != nil && strings.TrimSpace(cfg.MassmakerAPIURL) != "" {
+		s.mm = massmaker.New(cfg.MassmakerAPIURL, cfg.JWTServiceSecret)
+	}
+	return s
 }
 
 func (s *PortalService) LoadPortal(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error) {

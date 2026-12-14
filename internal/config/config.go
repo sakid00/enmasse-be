@@ -24,6 +24,7 @@ type Config struct {
 	JWTAccessExpiry  time.Duration `env:"JWT_ACCESS_EXPIRY" envDefault:"8h"`
 	JWTPortalExpiry  time.Duration `env:"JWT_PORTAL_EXPIRY" envDefault:"1h"`
 	JWTServiceSecret string        `env:"JWT_SERVICE_SECRET,required"`
+	MassmakerAPIURL  string        `env:"MASSMAKER_API_URL"`
 
 	TurnstileSecret         string `env:"TURNSTILE_SECRET_KEY" envDefault:"1x0000000000000000000000000000000AA"`
 	TurnstileExpectedAction string `env:"TURNSTILE_EXPECTED_ACTION" envDefault:"login"`

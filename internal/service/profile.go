@@ -135,6 +135,7 @@ func (s *AuthService) PatchProfile(ctx context.Context, userID uuid.UUID, in Pat
 		if err != nil {
 			return nil, fmt.Errorf("patch profile: update artist: %w", err)
 		}
+		s.logAccount(ctx, &user.ID, "update", "artists", &cur.ID)
 	case "vendor":
 		cur, err := s.db.Queries.GetVendorByUserID(ctx, user.ID)
 		if err != nil {
@@ -162,6 +163,7 @@ func (s *AuthService) PatchProfile(ctx context.Context, userID uuid.UUID, in Pat
 		if err != nil {
 			return nil, fmt.Errorf("patch profile: update vendor: %w", err)
 		}
+		s.logAccount(ctx, &user.ID, "update", "vendors", &cur.ID)
 	}
 	return s.buildProfile(ctx, user)
 }

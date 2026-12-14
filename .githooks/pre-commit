@@ -39,6 +39,9 @@ echo "==> lint (new/changed vs HEAD)"
 # Existing issues on HEAD do not block; only the commit's new/changed code is gated.
 golangci-lint run --new-from-rev=HEAD
 
+echo "==> types (no any on new code)"
+go run .githooks/noany.go
+
 echo "==> test"
 go test ./...
 

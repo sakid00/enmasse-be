@@ -18,7 +18,9 @@ const (
 	AudEnmassePortal = "enmasse-portal"
 	AudMassmaker     = "massmaker"
 	IssMassmaker     = "massmaker"
-	SubMassmaker     = "massmaker-bff"
+	IssEnmasse       = "enmasse"
+	SubMassmaker     = "massmaker-internal"
+	SubEnmasse       = "enmasse-internal"
 )
 
 type AccessClaims struct {
@@ -96,6 +98,21 @@ func ParseService(secret, token string) (*ServiceClaims, error) {
 		return nil, domain.ErrUnauthorized
 	}
 	return claims, nil
+}
+
+func MintEnmasseService(secret string, ttl time.Duration) (string, error) {
+	now := time.Now()
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, ServiceClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    IssEnmasse,
+			Subject:   SubEnmasse,
+			Audience:  jwt.ClaimStrings{AudMassmaker},
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
+		},
+		Typ: TypService,
+	})
+	return tok.SignedString([]byte(secret))
 }
 
 func MintService(secret string, ttl time.Duration) (string, error) {

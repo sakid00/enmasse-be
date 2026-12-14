@@ -105,30 +105,40 @@ func mapNoRowsAs(err error, as error, wrap string) error {
 	return fmt.Errorf("%s: %w", wrap, err)
 }
 
-func listBy[R, V any](
+type Page struct {
+	Limit  int32
+	Offset int32
+}
+
+func pageOf[R, V any](
 	s *PortalService,
 	ctx context.Context,
+	count func(*store.Queries, context.Context) (int64, error),
 	list func(*store.Queries, context.Context) ([]R, error),
 	wrap string,
 	view func(context.Context, *store.Queries, R) (V, error),
-) ([]V, error) {
+) ([]V, int64, error) {
 	if err := s.requireDB(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	q := s.db.Queries
+	total, err := count(q, ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count %s: %w", wrap, err)
+	}
 	rows, err := list(q, ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", wrap, err)
+		return nil, 0, fmt.Errorf("list %s: %w", wrap, err)
 	}
 	items := make([]V, 0, len(rows))
 	for _, row := range rows {
 		v, err := view(ctx, q, row)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, v)
 	}
-	return items, nil
+	return items, total, nil
 }
 
 func getBy[R, V any](

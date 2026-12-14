@@ -16,34 +16,11 @@ func NewPortalUsersHandler(svc *service.PortalService) *PortalUsersHandler {
 }
 
 func (h *PortalUsersHandler) List(w http.ResponseWriter, r *http.Request) {
-	if h.svc == nil {
-		writeError(w, domain.ErrUnavailable)
-		return
-	}
-	items, err := h.svc.ListUserInternal(r.Context())
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	portalList(w, r, h.svc, requestPage, (*service.PortalService).ListUserInternal)
 }
 
 func (h *PortalUsersHandler) Get(w http.ResponseWriter, r *http.Request) {
-	if h.svc == nil {
-		writeError(w, domain.ErrUnavailable)
-		return
-	}
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	item, err := h.svc.GetUserInternal(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, item)
+	portalGet(w, r, h.svc, (*service.PortalService).GetUserInternal)
 }
 
 func (h *PortalUsersHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +124,7 @@ func (h *PortalUsersHandler) Patch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalUsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	portalSoftDelete(w, r, h.svc, (*service.PortalService).SoftDeleteUserInternal)
+	portalWithReason(w, r, h.svc, (*service.PortalService).SoftDeleteUserInternal)
 }
 
 func (h *PortalUsersHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
@@ -165,7 +142,7 @@ func (h *PortalUsersHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, itemList[service.RoleView]{Items: items})
 }
 
 func (h *PortalUsersHandler) ReplaceRoles(w http.ResponseWriter, r *http.Request) {
@@ -202,5 +179,5 @@ func (h *PortalUsersHandler) ReplaceRoles(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, itemList[service.RoleView]{Items: items})
 }

@@ -50,6 +50,7 @@ type Artist struct {
 	CityCode             *string    `json:"city_code"`
 	District             *string    `json:"district"`
 	DistrictCode         *string    `json:"district_code"`
+	ParticipatedEvents   []string   `json:"participated_events"`
 }
 
 type EmailOtp struct {

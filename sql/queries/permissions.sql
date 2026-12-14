@@ -14,7 +14,12 @@ WHERE slug = $1 AND NOT deleted;
 -- name: ListPermissions :many
 SELECT * FROM permissions
 WHERE NOT deleted
-ORDER BY slug;
+ORDER BY object, action, slug
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountPermissions :one
+SELECT count(*)::bigint FROM permissions
+WHERE NOT deleted;
 
 -- name: UpdatePermission :one
 UPDATE permissions

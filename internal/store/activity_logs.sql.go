@@ -8,10 +8,46 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const countActivityLogs = `-- name: CountActivityLogs :one
+SELECT count(*)::bigint
+FROM activity_logs a
+LEFT JOIN users u ON u.id = a.user_id
+WHERE ($1::text IS NULL OR u.email::text ILIKE $1 ESCAPE '\')
+  AND ($2::text IS NULL OR a.object_type = $2)
+  AND ($3::uuid IS NULL OR a.object_id = $3)
+  AND ($4::text IS NULL OR u.role = $4)
+  AND ($5::timestamptz IS NULL OR a.created_at >= $5)
+  AND ($6::timestamptz IS NULL OR a.created_at <= $6)
+`
+
+type CountActivityLogsParams struct {
+	ActorEmail  *string            `json:"actor_email"`
+	ObjectType  *string            `json:"object_type"`
+	ObjectID    *uuid.UUID         `json:"object_id"`
+	AccountKind *string            `json:"account_kind"`
+	FromTime    pgtype.Timestamptz `json:"from_time"`
+	ToTime      pgtype.Timestamptz `json:"to_time"`
+}
+
+func (q *Queries) CountActivityLogs(ctx context.Context, arg CountActivityLogsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivityLogs,
+		arg.ActorEmail,
+		arg.ObjectType,
+		arg.ObjectID,
+		arg.AccountKind,
+		arg.FromTime,
+		arg.ToTime,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const insertActivityLog = `-- name: InsertActivityLog :one
 INSERT INTO activity_logs (
@@ -64,39 +100,77 @@ func (q *Queries) InsertActivityLog(ctx context.Context, arg InsertActivityLogPa
 }
 
 const listActivityLogs = `-- name: ListActivityLogs :many
-SELECT id, user_id, action, object_type, object_id, reason, before_json, after_json, request_id, ip, created_at
-FROM activity_logs
-WHERE ($1::uuid IS NULL OR user_id = $1)
-  AND ($2::text IS NULL OR object_type = $2)
-  AND ($3::uuid IS NULL OR object_id = $3)
-  AND ($4::timestamptz IS NULL OR created_at >= $4)
-  AND ($5::timestamptz IS NULL OR created_at <= $5)
-ORDER BY created_at DESC
+SELECT
+    a.id,
+    a.user_id,
+    a.action,
+    a.object_type,
+    a.object_id,
+    a.reason,
+    a.before_json,
+    a.after_json,
+    a.request_id,
+    a.ip,
+    a.created_at,
+    u.email AS actor_email,
+    u.role AS account_kind
+FROM activity_logs a
+LEFT JOIN users u ON u.id = a.user_id
+WHERE ($1::text IS NULL OR u.email::text ILIKE $1 ESCAPE '\')
+  AND ($2::text IS NULL OR a.object_type = $2)
+  AND ($3::uuid IS NULL OR a.object_id = $3)
+  AND ($4::text IS NULL OR u.role = $4)
+  AND ($5::timestamptz IS NULL OR a.created_at >= $5)
+  AND ($6::timestamptz IS NULL OR a.created_at <= $6)
+ORDER BY a.created_at DESC
+LIMIT $8 OFFSET $7
 `
 
 type ListActivityLogsParams struct {
-	UserID     *uuid.UUID         `json:"user_id"`
-	ObjectType *string            `json:"object_type"`
-	ObjectID   *uuid.UUID         `json:"object_id"`
-	FromTime   pgtype.Timestamptz `json:"from_time"`
-	ToTime     pgtype.Timestamptz `json:"to_time"`
+	ActorEmail  *string            `json:"actor_email"`
+	ObjectType  *string            `json:"object_type"`
+	ObjectID    *uuid.UUID         `json:"object_id"`
+	AccountKind *string            `json:"account_kind"`
+	FromTime    pgtype.Timestamptz `json:"from_time"`
+	ToTime      pgtype.Timestamptz `json:"to_time"`
+	PageOffset  int32              `json:"page_offset"`
+	PageLimit   int32              `json:"page_limit"`
 }
 
-func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]ActivityLog, error) {
+type ListActivityLogsRow struct {
+	ID          uuid.UUID        `json:"id"`
+	UserID      *uuid.UUID       `json:"user_id"`
+	Action      string           `json:"action"`
+	ObjectType  string           `json:"object_type"`
+	ObjectID    *uuid.UUID       `json:"object_id"`
+	Reason      *string          `json:"reason"`
+	BeforeJson  *json.RawMessage `json:"before_json"`
+	AfterJson   *json.RawMessage `json:"after_json"`
+	RequestID   *string          `json:"request_id"`
+	Ip          *string          `json:"ip"`
+	CreatedAt   time.Time        `json:"created_at"`
+	ActorEmail  *string          `json:"actor_email"`
+	AccountKind *string          `json:"account_kind"`
+}
+
+func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]ListActivityLogsRow, error) {
 	rows, err := q.db.Query(ctx, listActivityLogs,
-		arg.UserID,
+		arg.ActorEmail,
 		arg.ObjectType,
 		arg.ObjectID,
+		arg.AccountKind,
 		arg.FromTime,
 		arg.ToTime,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ActivityLog{}
+	items := []ListActivityLogsRow{}
 	for rows.Next() {
-		var i ActivityLog
+		var i ListActivityLogsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -109,6 +183,8 @@ func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsPara
 			&i.RequestID,
 			&i.Ip,
 			&i.CreatedAt,
+			&i.ActorEmail,
+			&i.AccountKind,
 		); err != nil {
 			return nil, err
 		}

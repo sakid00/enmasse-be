@@ -113,7 +113,7 @@ func TestRequirePermissionBypass(t *testing.T) {
 		UserID:         uid,
 		UserInternalID: uuid.New(),
 		Roles:          []string{"admin"},
-		Permissions:    []string{"users.read"},
+		Permissions:    []string{"users.view"},
 	}
 
 	tok, err := auth.MintPortalAccess(testSecret, testIssuer, uid.String(), time.Hour)
@@ -143,5 +143,48 @@ func TestRequirePermissionBypass(t *testing.T) {
 	h2.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("admin missing perm: got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRequireAdmin(t *testing.T) {
+	t.Parallel()
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	uid := uuid.New()
+	tok, err := auth.MintPortalAccess(testSecret, testIssuer, uid.String(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1/portal/activity-logs", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+
+	editor := &domain.PortalPrincipal{
+		UserID:         uid,
+		UserInternalID: uuid.New(),
+		Roles:          []string{"editor"},
+		Permissions:    []string{domain.PermActivityLogsView},
+	}
+	h := mw.PortalJWT(testSecret, testIssuer)(
+		mw.PortalIdentity(stubLoader{p: editor})(mw.RequireAdmin(ok)),
+	)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("editor with slug: got %d", rec.Code)
+	}
+
+	admin := &domain.PortalPrincipal{
+		UserID:         uid,
+		UserInternalID: uuid.New(),
+		Roles:          []string{domain.RoleAdmin},
+	}
+	h2 := mw.PortalJWT(testSecret, testIssuer)(
+		mw.PortalIdentity(stubLoader{p: admin})(mw.RequireAdmin(ok)),
+	)
+	rec = httptest.NewRecorder()
+	h2.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("admin role: got %d", rec.Code)
 	}
 }

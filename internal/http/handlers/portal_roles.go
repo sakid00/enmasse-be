@@ -16,34 +16,11 @@ func NewPortalRolesHandler(svc *service.PortalService) *PortalRolesHandler {
 }
 
 func (h *PortalRolesHandler) List(w http.ResponseWriter, r *http.Request) {
-	if h.svc == nil {
-		writeError(w, domain.ErrUnavailable)
-		return
-	}
-	items, err := h.svc.ListRoles(r.Context())
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	portalList(w, r, h.svc, requestPage, (*service.PortalService).ListRoles)
 }
 
 func (h *PortalRolesHandler) Get(w http.ResponseWriter, r *http.Request) {
-	if h.svc == nil {
-		writeError(w, domain.ErrUnavailable)
-		return
-	}
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	item, err := h.svc.GetRole(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, item)
+	portalGet(w, r, h.svc, (*service.PortalService).GetRole)
 }
 
 func (h *PortalRolesHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +86,7 @@ func (h *PortalRolesHandler) Patch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalRolesHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	portalSoftDelete(w, r, h.svc, (*service.PortalService).SoftDeleteRole)
+	portalWithReason(w, r, h.svc, (*service.PortalService).SoftDeleteRole)
 }
 
 func (h *PortalRolesHandler) ReplacePermissions(w http.ResponseWriter, r *http.Request) {

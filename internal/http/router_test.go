@@ -90,6 +90,26 @@ func TestPortalProfileRequiresAuth(t *testing.T) {
 	}
 }
 
+func TestPortalArtistsRequiresAuth(t *testing.T) {
+	t.Parallel()
+	h := NewRouter(nil, nil, RouterOptions{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/portal/artists", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("artists without jwt: got %d", rec.Code)
+	}
+}
+
+func TestPortalVendorsRequiresAuth(t *testing.T) {
+	t.Parallel()
+	h := NewRouter(nil, nil, RouterOptions{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/portal/vendors", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("vendors without jwt: got %d", rec.Code)
+	}
+}
+
 func TestPortalPasswordKeyUnavailableWithoutService(t *testing.T) {
 	t.Parallel()
 	h := NewRouter(nil, nil, RouterOptions{})

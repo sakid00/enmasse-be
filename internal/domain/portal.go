@@ -5,22 +5,47 @@ import "github.com/google/uuid"
 const (
 	AccountInternal = "internal"
 	RoleGodAdmin    = "god_admin"
+	RoleAdmin       = "admin"
 
-	PermUsersRead   = "users.read"
-	PermUsersCreate = "users.create"
-	PermUsersUpdate = "users.update"
-	PermUsersDelete = "users.delete"
-	PermRolesRead          = "roles.read"
-	PermRolesCreate        = "roles.create"
-	PermRolesUpdate        = "roles.update"
-	PermRolesDelete        = "roles.delete"
-	PermPermissionsRead    = "permissions.read"
-	PermPermissionsCreate  = "permissions.create"
-	PermPermissionsUpdate  = "permissions.update"
-	PermPermissionsDelete  = "permissions.delete"
-	PermRolesAssign        = "roles.assign"
-	PermActivityLogsRead   = "activity_logs.read"
+	PermUsersView         = "users.view"
+	PermUsersCreate       = "users.create"
+	PermUsersUpdate       = "users.update"
+	PermUsersDelete       = "users.delete"
+	PermRolesView         = "roles.view"
+	PermRolesCreate       = "roles.create"
+	PermRolesUpdate       = "roles.update"
+	PermRolesDelete       = "roles.delete"
+	PermPermissionsView   = "permissions.view"
+	PermPermissionsCreate = "permissions.create"
+	PermPermissionsUpdate = "permissions.update"
+	PermPermissionsDelete = "permissions.delete"
+	PermActivityLogsView  = "activity_logs.view"
+	PermArtistsView       = "artists.view"
+	PermArtistsUpdate     = "artists.update"
+	PermVendorsView       = "vendors.view"
+	PermVendorsUpdate     = "vendors.update"
 )
+
+func ValidPermissionAction(action string) bool {
+	switch action {
+	case "create", "view", "update", "delete":
+		return true
+	default:
+		return false
+	}
+}
+
+func (p PortalPrincipal) CanReadActivity() bool {
+	if p.Bypass {
+		return true
+	}
+	for _, r := range p.Roles {
+		if r == RoleAdmin {
+			return true
+		}
+	}
+	return false
+}
 
 type PortalPrincipal struct {
 	UserID         uuid.UUID

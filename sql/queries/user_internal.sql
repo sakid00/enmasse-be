@@ -17,7 +17,12 @@ WHERE user_id = $1 AND NOT deleted;
 -- name: ListUserInternal :many
 SELECT * FROM user_internal
 WHERE NOT deleted
-ORDER BY created_at DESC;
+ORDER BY created_at DESC
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountUserInternal :one
+SELECT count(*)::bigint FROM user_internal
+WHERE NOT deleted;
 
 -- name: UpdateUserInternal :one
 UPDATE user_internal

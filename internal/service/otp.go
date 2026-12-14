@@ -167,6 +167,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawEmail, code, passwor
 	}); err != nil {
 		return fmt.Errorf("reset password: update: %w", err)
 	}
+	s.logAccount(ctx, &user.ID, "update", "users", &user.ID)
 	if err := s.db.Queries.MarkEmailVerified(ctx, user.ID); err != nil {
 		return fmt.Errorf("reset password: verify: %w", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -123,12 +124,13 @@ func (s *AuthService) RegisterArtist(ctx context.Context, in RegisterArtistInput
 	if err != nil {
 		return nil, fmt.Errorf("register artist: user: %w", err)
 	}
-	if _, err := q.CreateArtist(ctx, store.CreateArtistParams{
+	artist, err := q.CreateArtist(ctx, store.CreateArtistParams{
 		UserID:     user.ID,
 		FirstName:  strings.TrimSpace(in.FirstName),
 		LastName:   strings.TrimSpace(in.LastName),
 		ArtistName: strings.TrimSpace(in.ArtistName),
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, fmt.Errorf("register artist: artist: %w", err)
 	}
 	if err := q.MarkEmailVerified(ctx, user.ID); err != nil {
@@ -138,6 +140,7 @@ func (s *AuthService) RegisterArtist(ctx context.Context, in RegisterArtistInput
 		return nil, fmt.Errorf("register artist: commit: %w", err)
 	}
 	user.EmailVerifiedAt = verifiedNow()
+	s.logAccount(ctx, &user.ID, "create", "artists", &artist.ID)
 	complete, err := s.profileComplete(ctx, user)
 	if err != nil {
 		return nil, err
@@ -183,11 +186,12 @@ func (s *AuthService) RegisterVendor(ctx context.Context, in RegisterVendorInput
 	if err != nil {
 		return nil, fmt.Errorf("register vendor: user: %w", err)
 	}
-	if _, err := q.CreateVendor(ctx, store.CreateVendorParams{
+	vendor, err := q.CreateVendor(ctx, store.CreateVendorParams{
 		UserID: user.ID,
 		Name:   strings.TrimSpace(in.Name),
 		City:   "",
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, fmt.Errorf("register vendor: vendor: %w", err)
 	}
 	if err := q.MarkEmailVerified(ctx, user.ID); err != nil {
@@ -197,6 +201,7 @@ func (s *AuthService) RegisterVendor(ctx context.Context, in RegisterVendorInput
 		return nil, fmt.Errorf("register vendor: commit: %w", err)
 	}
 	user.EmailVerifiedAt = verifiedNow()
+	s.logAccount(ctx, &user.ID, "create", "vendors", &vendor.ID)
 	complete, err := s.profileComplete(ctx, user)
 	if err != nil {
 		return nil, err
@@ -214,11 +219,13 @@ func (s *AuthService) Login(ctx context.Context, email, password, turnstileToken
 	user, err := s.db.Queries.GetUserByEmail(ctx, domain.CanonicalEmail(email))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			s.logAccount(ctx, nil, "login_fail", "auth", nil)
 			return nil, domain.ErrUnauthorized
 		}
 		return nil, fmt.Errorf("login: %w", err)
 	}
 	if user.PasswordHash == nil || !auth.Verify(*user.PasswordHash, password) {
+		s.logAccount(ctx, &user.ID, "login_fail", "auth", nil)
 		return nil, domain.ErrUnauthorized
 	}
 	if user.MustChangePassword {
@@ -228,6 +235,7 @@ func (s *AuthService) Login(ctx context.Context, email, password, turnstileToken
 	if err != nil {
 		return nil, err
 	}
+	s.logAccount(ctx, &user.ID, "login_success", "auth", nil)
 	return s.session(user, complete)
 }
 
@@ -373,6 +381,7 @@ func (s *AuthService) SetPassword(ctx context.Context, token, password string) e
 	if err := s.db.Queries.MarkTokenUsed(ctx, row.ID); err != nil {
 		return fmt.Errorf("set password: mark: %w", err)
 	}
+	s.logAccount(ctx, &row.UserID, "update", "users", &row.UserID)
 	if err := s.db.Queries.MarkEmailVerified(ctx, row.UserID); err != nil {
 		return fmt.Errorf("set password: verify: %w", err)
 	}
@@ -448,4 +457,18 @@ func ensureUnique(ctx context.Context, q *store.Queries, email, handle string) e
 func (s *AuthService) profileComplete(ctx context.Context, user store.User) (bool, error) {
 	complete, _, err := s.completeness(ctx, user)
 	return complete, err
+}
+
+func (s *AuthService) logAccount(ctx context.Context, userID *uuid.UUID, action, objectType string, objectID *uuid.UUID) {
+	if s == nil || s.db == nil {
+		return
+	}
+	if err := WriteActivity(ctx, s.db.Queries, ActivityInput{
+		UserID:     userID,
+		Action:     action,
+		ObjectType: objectType,
+		ObjectID:   objectID,
+	}); err != nil {
+		slog.Error("activity log", "err", err, "action", action, "objectType", objectType)
+	}
 }

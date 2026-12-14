@@ -11,6 +11,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countUserInternal = `-- name: CountUserInternal :one
+SELECT count(*)::bigint FROM user_internal
+WHERE NOT deleted
+`
+
+func (q *Queries) CountUserInternal(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserInternal)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createUserInternal = `-- name: CreateUserInternal :one
 INSERT INTO user_internal (
     user_id, first_name, last_name, address, province, city, district, whatsapp_number, active
@@ -119,10 +131,16 @@ const listUserInternal = `-- name: ListUserInternal :many
 SELECT id, user_id, first_name, last_name, address, province, city, district, whatsapp_number, active, deleted, created_at, updated_at FROM user_internal
 WHERE NOT deleted
 ORDER BY created_at DESC
+LIMIT $2 OFFSET $1
 `
 
-func (q *Queries) ListUserInternal(ctx context.Context) ([]UserInternal, error) {
-	rows, err := q.db.Query(ctx, listUserInternal)
+type ListUserInternalParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageLimit  int32 `json:"page_limit"`
+}
+
+func (q *Queries) ListUserInternal(ctx context.Context, arg ListUserInternalParams) ([]UserInternal, error) {
+	rows, err := q.db.Query(ctx, listUserInternal, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

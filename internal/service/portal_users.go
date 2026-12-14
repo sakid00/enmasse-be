@@ -39,8 +39,18 @@ type PatchUserInternalInput struct {
 	Active         *bool
 }
 
-func (s *PortalService) ListUserInternal(ctx context.Context) ([]UserInternalView, error) {
-	return listBy(s, ctx, (*store.Queries).ListUserInternal, "list user_internal", s.userInternalViewByRow)
+func (s *PortalService) ListUserInternal(ctx context.Context, page Page) ([]UserInternalView, int64, error) {
+	return pageOf(s, ctx,
+		(*store.Queries).CountUserInternal,
+		func(q *store.Queries, ctx context.Context) ([]store.UserInternal, error) {
+			return q.ListUserInternal(ctx, store.ListUserInternalParams{
+				PageLimit:  page.Limit,
+				PageOffset: page.Offset,
+			})
+		},
+		"user_internal",
+		s.userInternalViewByRow,
+	)
 }
 
 func (s *PortalService) GetUserInternal(ctx context.Context, id uuid.UUID) (*UserInternalView, error) {

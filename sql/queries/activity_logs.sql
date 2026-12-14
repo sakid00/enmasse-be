@@ -7,11 +7,38 @@ INSERT INTO activity_logs (
 RETURNING *;
 
 -- name: ListActivityLogs :many
-SELECT *
-FROM activity_logs
-WHERE (sqlc.narg('user_id')::uuid IS NULL OR user_id = sqlc.narg('user_id'))
-  AND (sqlc.narg('object_type')::text IS NULL OR object_type = sqlc.narg('object_type'))
-  AND (sqlc.narg('object_id')::uuid IS NULL OR object_id = sqlc.narg('object_id'))
-  AND (sqlc.narg('from_time')::timestamptz IS NULL OR created_at >= sqlc.narg('from_time'))
-  AND (sqlc.narg('to_time')::timestamptz IS NULL OR created_at <= sqlc.narg('to_time'))
-ORDER BY created_at DESC;
+SELECT
+    a.id,
+    a.user_id,
+    a.action,
+    a.object_type,
+    a.object_id,
+    a.reason,
+    a.before_json,
+    a.after_json,
+    a.request_id,
+    a.ip,
+    a.created_at,
+    u.email AS actor_email,
+    u.role AS account_kind
+FROM activity_logs a
+LEFT JOIN users u ON u.id = a.user_id
+WHERE (sqlc.narg('actor_email')::text IS NULL OR u.email::text ILIKE sqlc.narg('actor_email') ESCAPE '\')
+  AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
+  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('account_kind')::text IS NULL OR u.role = sqlc.narg('account_kind'))
+  AND (sqlc.narg('from_time')::timestamptz IS NULL OR a.created_at >= sqlc.narg('from_time'))
+  AND (sqlc.narg('to_time')::timestamptz IS NULL OR a.created_at <= sqlc.narg('to_time'))
+ORDER BY a.created_at DESC
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountActivityLogs :one
+SELECT count(*)::bigint
+FROM activity_logs a
+LEFT JOIN users u ON u.id = a.user_id
+WHERE (sqlc.narg('actor_email')::text IS NULL OR u.email::text ILIKE sqlc.narg('actor_email') ESCAPE '\')
+  AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
+  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('account_kind')::text IS NULL OR u.role = sqlc.narg('account_kind'))
+  AND (sqlc.narg('from_time')::timestamptz IS NULL OR a.created_at >= sqlc.narg('from_time'))
+  AND (sqlc.narg('to_time')::timestamptz IS NULL OR a.created_at <= sqlc.narg('to_time'));

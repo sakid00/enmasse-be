@@ -14,7 +14,12 @@ WHERE slug = $1 AND NOT deleted;
 -- name: ListRoles :many
 SELECT * FROM roles
 WHERE NOT deleted
-ORDER BY slug;
+ORDER BY slug
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountRoles :one
+SELECT count(*)::bigint FROM roles
+WHERE NOT deleted;
 
 -- name: UpdateRole :one
 UPDATE roles

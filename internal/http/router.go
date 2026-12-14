@@ -37,6 +37,8 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 	portalRoles := handlers.NewPortalRolesHandler(portalSvc)
 	portalPerms := handlers.NewPortalPermissionsHandler(portalSvc)
 	portalLogs := handlers.NewPortalActivityHandler(portalSvc)
+	portalArtists := handlers.NewPortalArtistsHandler(portalSvc)
+	portalVendors := handlers.NewPortalVendorsHandler(portalSvc)
 
 	r.Get("/health", handlers.Health)
 
@@ -90,31 +92,40 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 				r.Get("/profile", portalProfile.Get)
 				r.Patch("/profile", portalProfile.Patch)
 
-				r.With(mw.RequirePermission(domain.PermUsersRead)).Get("/users", portalUsers.List)
+				r.With(mw.RequirePermission(domain.PermUsersView)).Get("/users", portalUsers.List)
 				r.With(
 					handlers.RateLimit(10, 10*time.Minute),
 					mw.RequirePermission(domain.PermUsersCreate),
 				).Post("/users", portalUsers.Create)
-				r.With(mw.RequirePermission(domain.PermUsersRead)).Get("/users/{id}", portalUsers.Get)
+				r.With(mw.RequirePermission(domain.PermUsersView)).Get("/users/{id}", portalUsers.Get)
 				r.With(mw.RequirePermission(domain.PermUsersUpdate)).Patch("/users/{id}", portalUsers.Patch)
 				r.With(mw.RequirePermission(domain.PermUsersDelete)).Delete("/users/{id}", portalUsers.Delete)
-				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/users/{id}/roles", portalUsers.ListRoles)
-				r.With(mw.RequirePermission(domain.PermRolesAssign)).Put("/users/{id}/roles", portalUsers.ReplaceRoles)
+				r.With(mw.RequirePermission(domain.PermRolesView)).Get("/users/{id}/roles", portalUsers.ListRoles)
+				r.With(mw.RequirePermission(domain.PermUsersUpdate)).Put("/users/{id}/roles", portalUsers.ReplaceRoles)
 
-				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/roles", portalRoles.List)
+				r.With(mw.RequirePermission(domain.PermRolesView)).Get("/roles", portalRoles.List)
 				r.With(mw.RequirePermission(domain.PermRolesCreate)).Post("/roles", portalRoles.Create)
-				r.With(mw.RequirePermission(domain.PermRolesRead)).Get("/roles/{id}", portalRoles.Get)
+				r.With(mw.RequirePermission(domain.PermRolesView)).Get("/roles/{id}", portalRoles.Get)
 				r.With(mw.RequirePermission(domain.PermRolesUpdate)).Patch("/roles/{id}", portalRoles.Patch)
 				r.With(mw.RequirePermission(domain.PermRolesDelete)).Delete("/roles/{id}", portalRoles.Delete)
 				r.With(mw.RequirePermission(domain.PermRolesUpdate)).Put("/roles/{id}/permissions", portalRoles.ReplacePermissions)
 
-				r.With(mw.RequirePermission(domain.PermPermissionsRead)).Get("/permissions", portalPerms.List)
+				r.With(mw.RequirePermission(domain.PermPermissionsView)).Get("/permissions", portalPerms.List)
 				r.With(mw.RequirePermission(domain.PermPermissionsCreate)).Post("/permissions", portalPerms.Create)
-				r.With(mw.RequirePermission(domain.PermPermissionsRead)).Get("/permissions/{id}", portalPerms.Get)
+				r.With(mw.RequirePermission(domain.PermPermissionsView)).Get("/permissions/{id}", portalPerms.Get)
 				r.With(mw.RequirePermission(domain.PermPermissionsUpdate)).Patch("/permissions/{id}", portalPerms.Patch)
 				r.With(mw.RequirePermission(domain.PermPermissionsDelete)).Delete("/permissions/{id}", portalPerms.Delete)
 
-				r.With(mw.RequirePermission(domain.PermActivityLogsRead)).Get("/activity-logs", portalLogs.List)
+				r.With(mw.RequireAdmin).Get("/activity-logs", portalLogs.List)
+
+				r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists", portalArtists.List)
+				r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists/{id}", portalArtists.Get)
+				r.With(mw.RequirePermission(domain.PermArtistsUpdate)).Patch("/artists/{id}", portalArtists.Patch)
+
+				r.With(mw.RequirePermission(domain.PermVendorsView)).Get("/vendors", portalVendors.List)
+				r.With(mw.RequirePermission(domain.PermVendorsView)).Get("/vendors/{id}", portalVendors.Get)
+				r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/publish", portalVendors.Publish)
+				r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/withdraw", portalVendors.Withdraw)
 			})
 		})
 	})

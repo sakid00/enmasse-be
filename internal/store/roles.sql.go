@@ -11,6 +11,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRoles = `-- name: CountRoles :one
+SELECT count(*)::bigint FROM roles
+WHERE NOT deleted
+`
+
+func (q *Queries) CountRoles(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countRoles)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createRole = `-- name: CreateRole :one
 INSERT INTO roles (slug, name, description, is_system)
 VALUES ($1, $2, $3, $4)
@@ -91,10 +103,16 @@ const listRoles = `-- name: ListRoles :many
 SELECT id, slug, name, description, is_system, deleted, created_at, updated_at FROM roles
 WHERE NOT deleted
 ORDER BY slug
+LIMIT $2 OFFSET $1
 `
 
-func (q *Queries) ListRoles(ctx context.Context) ([]Role, error) {
-	rows, err := q.db.Query(ctx, listRoles)
+type ListRolesParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageLimit  int32 `json:"page_limit"`
+}
+
+func (q *Queries) ListRoles(ctx context.Context, arg ListRolesParams) ([]Role, error) {
+	rows, err := q.db.Query(ctx, listRoles, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

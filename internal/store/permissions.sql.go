@@ -11,6 +11,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countPermissions = `-- name: CountPermissions :one
+SELECT count(*)::bigint FROM permissions
+WHERE NOT deleted
+`
+
+func (q *Queries) CountPermissions(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countPermissions)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createPermission = `-- name: CreatePermission :one
 INSERT INTO permissions (slug, object, action, description)
 VALUES ($1, $2, $3, $4)
@@ -90,11 +102,17 @@ func (q *Queries) GetPermissionBySlug(ctx context.Context, slug string) (Permiss
 const listPermissions = `-- name: ListPermissions :many
 SELECT id, slug, object, action, description, deleted, created_at, updated_at FROM permissions
 WHERE NOT deleted
-ORDER BY slug
+ORDER BY object, action, slug
+LIMIT $2 OFFSET $1
 `
 
-func (q *Queries) ListPermissions(ctx context.Context) ([]Permission, error) {
-	rows, err := q.db.Query(ctx, listPermissions)
+type ListPermissionsParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageLimit  int32 `json:"page_limit"`
+}
+
+func (q *Queries) ListPermissions(ctx context.Context, arg ListPermissionsParams) ([]Permission, error) {
+	rows, err := q.db.Query(ctx, listPermissions, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

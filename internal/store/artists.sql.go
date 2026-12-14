@@ -7,9 +7,23 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const countArtists = `-- name: CountArtists :one
+SELECT count(*)::bigint
+FROM artists a
+JOIN users u ON u.id = a.user_id
+`
+
+func (q *Queries) CountArtists(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countArtists)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const createArtist = `-- name: CreateArtist :one
 INSERT INTO artists (
@@ -30,7 +44,7 @@ INSERT INTO artists (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code
+RETURNING id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code, participated_events
 `
 
 type CreateArtistParams struct {
@@ -92,12 +106,13 @@ func (q *Queries) CreateArtist(ctx context.Context, arg CreateArtistParams) (Art
 		&i.CityCode,
 		&i.District,
 		&i.DistrictCode,
+		&i.ParticipatedEvents,
 	)
 	return i, err
 }
 
 const getArtistByID = `-- name: GetArtistByID :one
-SELECT id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code FROM artists WHERE id = $1
+SELECT id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code, participated_events FROM artists WHERE id = $1
 `
 
 func (q *Queries) GetArtistByID(ctx context.Context, id uuid.UUID) (Artist, error) {
@@ -127,12 +142,13 @@ func (q *Queries) GetArtistByID(ctx context.Context, id uuid.UUID) (Artist, erro
 		&i.CityCode,
 		&i.District,
 		&i.DistrictCode,
+		&i.ParticipatedEvents,
 	)
 	return i, err
 }
 
 const getArtistByUserID = `-- name: GetArtistByUserID :one
-SELECT id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code FROM artists WHERE user_id = $1
+SELECT id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code, participated_events FROM artists WHERE user_id = $1
 `
 
 func (q *Queries) GetArtistByUserID(ctx context.Context, userID uuid.UUID) (Artist, error) {
@@ -162,6 +178,216 @@ func (q *Queries) GetArtistByUserID(ctx context.Context, userID uuid.UUID) (Arti
 		&i.CityCode,
 		&i.District,
 		&i.DistrictCode,
+		&i.ParticipatedEvents,
+	)
+	return i, err
+}
+
+const getArtistWithUser = `-- name: GetArtistWithUser :one
+SELECT
+    a.id, a.user_id, a.first_name, a.last_name, a.artist_name, a.photo_url, a.address, a.website_url, a.instagram_handle, a.twitter_handle, a.whatsapp, a.imported_artist_id, a.imported_portal_user_id, a.bio, a.nationality, a.created_at, a.updated_at, a.province, a.province_code, a.city, a.city_code, a.district, a.district_code, a.participated_events,
+    u.email,
+    u.handle
+FROM artists a
+JOIN users u ON u.id = a.user_id
+WHERE a.id = $1
+`
+
+type GetArtistWithUserRow struct {
+	ID                   uuid.UUID  `json:"id"`
+	UserID               uuid.UUID  `json:"user_id"`
+	FirstName            string     `json:"first_name"`
+	LastName             string     `json:"last_name"`
+	ArtistName           string     `json:"artist_name"`
+	PhotoUrl             *string    `json:"photo_url"`
+	Address              *string    `json:"address"`
+	WebsiteUrl           *string    `json:"website_url"`
+	InstagramHandle      *string    `json:"instagram_handle"`
+	TwitterHandle        *string    `json:"twitter_handle"`
+	Whatsapp             *string    `json:"whatsapp"`
+	ImportedArtistID     *uuid.UUID `json:"imported_artist_id"`
+	ImportedPortalUserID *uuid.UUID `json:"imported_portal_user_id"`
+	Bio                  *string    `json:"bio"`
+	Nationality          *string    `json:"nationality"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	Province             *string    `json:"province"`
+	ProvinceCode         *string    `json:"province_code"`
+	City                 *string    `json:"city"`
+	CityCode             *string    `json:"city_code"`
+	District             *string    `json:"district"`
+	DistrictCode         *string    `json:"district_code"`
+	ParticipatedEvents   []string   `json:"participated_events"`
+	Email                string     `json:"email"`
+	Handle               string     `json:"handle"`
+}
+
+func (q *Queries) GetArtistWithUser(ctx context.Context, id uuid.UUID) (GetArtistWithUserRow, error) {
+	row := q.db.QueryRow(ctx, getArtistWithUser, id)
+	var i GetArtistWithUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FirstName,
+		&i.LastName,
+		&i.ArtistName,
+		&i.PhotoUrl,
+		&i.Address,
+		&i.WebsiteUrl,
+		&i.InstagramHandle,
+		&i.TwitterHandle,
+		&i.Whatsapp,
+		&i.ImportedArtistID,
+		&i.ImportedPortalUserID,
+		&i.Bio,
+		&i.Nationality,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Province,
+		&i.ProvinceCode,
+		&i.City,
+		&i.CityCode,
+		&i.District,
+		&i.DistrictCode,
+		&i.ParticipatedEvents,
+		&i.Email,
+		&i.Handle,
+	)
+	return i, err
+}
+
+const listArtistsWithUsers = `-- name: ListArtistsWithUsers :many
+SELECT
+    a.id, a.user_id, a.first_name, a.last_name, a.artist_name, a.photo_url, a.address, a.website_url, a.instagram_handle, a.twitter_handle, a.whatsapp, a.imported_artist_id, a.imported_portal_user_id, a.bio, a.nationality, a.created_at, a.updated_at, a.province, a.province_code, a.city, a.city_code, a.district, a.district_code, a.participated_events,
+    u.email,
+    u.handle
+FROM artists a
+JOIN users u ON u.id = a.user_id
+ORDER BY a.created_at DESC
+LIMIT $2 OFFSET $1
+`
+
+type ListArtistsWithUsersParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageLimit  int32 `json:"page_limit"`
+}
+
+type ListArtistsWithUsersRow struct {
+	ID                   uuid.UUID  `json:"id"`
+	UserID               uuid.UUID  `json:"user_id"`
+	FirstName            string     `json:"first_name"`
+	LastName             string     `json:"last_name"`
+	ArtistName           string     `json:"artist_name"`
+	PhotoUrl             *string    `json:"photo_url"`
+	Address              *string    `json:"address"`
+	WebsiteUrl           *string    `json:"website_url"`
+	InstagramHandle      *string    `json:"instagram_handle"`
+	TwitterHandle        *string    `json:"twitter_handle"`
+	Whatsapp             *string    `json:"whatsapp"`
+	ImportedArtistID     *uuid.UUID `json:"imported_artist_id"`
+	ImportedPortalUserID *uuid.UUID `json:"imported_portal_user_id"`
+	Bio                  *string    `json:"bio"`
+	Nationality          *string    `json:"nationality"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	Province             *string    `json:"province"`
+	ProvinceCode         *string    `json:"province_code"`
+	City                 *string    `json:"city"`
+	CityCode             *string    `json:"city_code"`
+	District             *string    `json:"district"`
+	DistrictCode         *string    `json:"district_code"`
+	ParticipatedEvents   []string   `json:"participated_events"`
+	Email                string     `json:"email"`
+	Handle               string     `json:"handle"`
+}
+
+func (q *Queries) ListArtistsWithUsers(ctx context.Context, arg ListArtistsWithUsersParams) ([]ListArtistsWithUsersRow, error) {
+	rows, err := q.db.Query(ctx, listArtistsWithUsers, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArtistsWithUsersRow{}
+	for rows.Next() {
+		var i ListArtistsWithUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.ArtistName,
+			&i.PhotoUrl,
+			&i.Address,
+			&i.WebsiteUrl,
+			&i.InstagramHandle,
+			&i.TwitterHandle,
+			&i.Whatsapp,
+			&i.ImportedArtistID,
+			&i.ImportedPortalUserID,
+			&i.Bio,
+			&i.Nationality,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Province,
+			&i.ProvinceCode,
+			&i.City,
+			&i.CityCode,
+			&i.District,
+			&i.DistrictCode,
+			&i.ParticipatedEvents,
+			&i.Email,
+			&i.Handle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateArtistParticipatedEvents = `-- name: UpdateArtistParticipatedEvents :one
+UPDATE artists
+SET participated_events = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code, participated_events
+`
+
+type UpdateArtistParticipatedEventsParams struct {
+	ID                 uuid.UUID `json:"id"`
+	ParticipatedEvents []string  `json:"participated_events"`
+}
+
+func (q *Queries) UpdateArtistParticipatedEvents(ctx context.Context, arg UpdateArtistParticipatedEventsParams) (Artist, error) {
+	row := q.db.QueryRow(ctx, updateArtistParticipatedEvents, arg.ID, arg.ParticipatedEvents)
+	var i Artist
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FirstName,
+		&i.LastName,
+		&i.ArtistName,
+		&i.PhotoUrl,
+		&i.Address,
+		&i.WebsiteUrl,
+		&i.InstagramHandle,
+		&i.TwitterHandle,
+		&i.Whatsapp,
+		&i.ImportedArtistID,
+		&i.ImportedPortalUserID,
+		&i.Bio,
+		&i.Nationality,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Province,
+		&i.ProvinceCode,
+		&i.City,
+		&i.CityCode,
+		&i.District,
+		&i.DistrictCode,
+		&i.ParticipatedEvents,
 	)
 	return i, err
 }
@@ -187,7 +413,7 @@ SET
     district_code = $17,
     updated_at = NOW()
 WHERE user_id = $1
-RETURNING id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code
+RETURNING id, user_id, first_name, last_name, artist_name, photo_url, address, website_url, instagram_handle, twitter_handle, whatsapp, imported_artist_id, imported_portal_user_id, bio, nationality, created_at, updated_at, province, province_code, city, city_code, district, district_code, participated_events
 `
 
 type UpdateArtistProfileParams struct {
@@ -255,6 +481,7 @@ func (q *Queries) UpdateArtistProfile(ctx context.Context, arg UpdateArtistProfi
 		&i.CityCode,
 		&i.District,
 		&i.DistrictCode,
+		&i.ParticipatedEvents,
 	)
 	return i, err
 }

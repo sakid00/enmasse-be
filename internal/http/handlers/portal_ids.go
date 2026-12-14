@@ -41,7 +41,7 @@ func reqMeta(r *http.Request) (string, string) {
 	return chiMiddleware.GetReqID(r.Context()), remoteIP(r)
 }
 
-func portalSoftDelete[T any](
+func portalWithReason[T any](
 	w http.ResponseWriter,
 	r *http.Request,
 	svc *service.PortalService,

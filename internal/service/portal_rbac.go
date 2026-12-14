@@ -35,8 +35,18 @@ type PermissionView struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-func (s *PortalService) ListRoles(ctx context.Context) ([]RoleView, error) {
-	return listBy(s, ctx, (*store.Queries).ListRoles, "list roles", s.roleView)
+func (s *PortalService) ListRoles(ctx context.Context, page Page) ([]RoleView, int64, error) {
+	return pageOf(s, ctx,
+		(*store.Queries).CountRoles,
+		func(q *store.Queries, ctx context.Context) ([]store.Role, error) {
+			return q.ListRoles(ctx, store.ListRolesParams{
+				PageLimit:  page.Limit,
+				PageOffset: page.Offset,
+			})
+		},
+		"roles",
+		s.roleView,
+	)
 }
 
 func (s *PortalService) GetRole(ctx context.Context, id uuid.UUID) (*RoleView, error) {
@@ -266,19 +276,20 @@ func (s *PortalService) roleByID(ctx context.Context, id uuid.UUID, wrap string)
 	return row, nil
 }
 
-func (s *PortalService) ListPermissions(ctx context.Context) ([]PermissionView, error) {
-	if err := s.requireDB(); err != nil {
-		return nil, err
-	}
-	rows, err := s.db.Queries.ListPermissions(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list permissions: %w", err)
-	}
-	items := make([]PermissionView, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, permissionView(row))
-	}
-	return items, nil
+func (s *PortalService) ListPermissions(ctx context.Context, page Page) ([]PermissionView, int64, error) {
+	return pageOf(s, ctx,
+		(*store.Queries).CountPermissions,
+		func(q *store.Queries, ctx context.Context) ([]store.Permission, error) {
+			return q.ListPermissions(ctx, store.ListPermissionsParams{
+				PageLimit:  page.Limit,
+				PageOffset: page.Offset,
+			})
+		},
+		"permissions",
+		func(_ context.Context, _ *store.Queries, row store.Permission) (PermissionView, error) {
+			return permissionView(row), nil
+		},
+	)
 }
 
 func (s *PortalService) GetPermission(ctx context.Context, id uuid.UUID) (*PermissionView, error) {
@@ -296,9 +307,12 @@ func (s *PortalService) CreatePermission(ctx context.Context, actor domain.Porta
 	}
 	slug = strings.TrimSpace(slug)
 	object = strings.TrimSpace(object)
-	action = strings.TrimSpace(action)
+	action = strings.ToLower(strings.TrimSpace(action))
 	if slug == "" || object == "" || action == "" {
 		return nil, domain.NewAppError(400, "validation", "slug, object, and action are required")
+	}
+	if !domain.ValidPermissionAction(action) {
+		return nil, domain.NewAppError(400, "validation", "action must be create, view, update, or delete")
 	}
 	return s.insertPermission(ctx, actor, reason, slug, object, action, description, requestID, ip)
 }
