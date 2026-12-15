@@ -64,6 +64,16 @@ type EmailOtp struct {
 	CreatedAt      time.Time          `json:"created_at"`
 }
 
+type FeatureFlag struct {
+	Key            string    `json:"key"`
+	Enabled        bool      `json:"enabled"`
+	RollPercentage int16     `json:"roll_percentage"`
+	Description    string    `json:"description"`
+	Version        string    `json:"version"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type PasswordToken struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`

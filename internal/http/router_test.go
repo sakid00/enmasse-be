@@ -90,6 +90,78 @@ func TestPortalProfileRequiresAuth(t *testing.T) {
 	}
 }
 
+func TestPortalFeatureFlagsRequiresAuth(t *testing.T) {
+	t.Parallel()
+	const (
+		secret = "test-access-secret-32-bytes-minxx"
+		issuer = "https://api.enmasse.id"
+	)
+	h := NewRouter(nil, nil, RouterOptions{JWTAccessSecret: secret, JWTIssuer: issuer})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/portal/feature-flags", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("feature-flags without jwt: got %d", rec.Code)
+	}
+
+	artistTok, err := auth.MintAccess(secret, issuer, uuid.NewString(), "artist", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/portal/feature-flags", nil)
+	req.Header.Set("Authorization", "Bearer "+artistTok)
+	req.Header.Set("X-Portal-Version", "0.1.0")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("feature-flags artist jwt: got %d body %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPortalFeatureFlagsRejectsBadVersion(t *testing.T) {
+	t.Parallel()
+	const (
+		secret = "test-access-secret-32-bytes-minxx"
+		issuer = "https://api.enmasse.id"
+	)
+	h := NewRouter(nil, nil, RouterOptions{JWTAccessSecret: secret, JWTIssuer: issuer})
+	portalTok, err := auth.MintPortalAccess(secret, issuer, uuid.NewString(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/portal/feature-flags", nil)
+	req.Header.Set("Authorization", "Bearer "+portalTok)
+	h.ServeHTTP(rec, req)
+	assertPortalVersionRejected(t, rec)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/v1/portal/feature-flags", nil)
+	req.Header.Set("Authorization", "Bearer "+portalTok)
+	req.Header.Set("X-Portal-Version", "nope")
+	h.ServeHTTP(rec, req)
+	assertPortalVersionRejected(t, rec)
+}
+
+func assertPortalVersionRejected(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got %d body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Code != "validation" {
+		t.Fatalf("code %q", body.Error.Code)
+	}
+}
+
 func TestPortalArtistsRequiresAuth(t *testing.T) {
 	t.Parallel()
 	h := NewRouter(nil, nil, RouterOptions{})
