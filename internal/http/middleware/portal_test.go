@@ -75,6 +75,10 @@ func (s stubLoader) LoadPortal(context.Context, uuid.UUID) (*domain.PortalPrinci
 	return s.p, s.err
 }
 
+func (s stubLoader) LoadCurator(context.Context, uuid.UUID) (*domain.PortalPrincipal, error) {
+	return s.p, s.err
+}
+
 func TestPortalIdentityDeletedInternal(t *testing.T) {
 	t.Parallel()
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

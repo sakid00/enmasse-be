@@ -49,6 +49,18 @@ func TestEnmasseServiceRejectsMassmakerParser(t *testing.T) {
 	}
 }
 
+func TestJicafServiceRejectsMassmakerParser(t *testing.T) {
+	t.Parallel()
+	const secret = "test-service-secret-32-bytes-min"
+	tok, err := auth.MintJicafService(secret, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.ParseService(secret, tok); err == nil {
+		t.Fatal("Enmasse→jicaf token must not parse as Massmaker→Enmasse service")
+	}
+}
+
 func TestServiceRoundTrip(t *testing.T) {
 	t.Parallel()
 	const secret = "test-service-secret-32-bytes-min"
@@ -132,6 +144,14 @@ func TestPortalAccessRoundTrip(t *testing.T) {
 	}
 	if got.Subject != "user-1" || got.Role != "internal" || got.Typ != auth.TypAccess {
 		t.Fatalf("claims %+v", got)
+	}
+	curatorTok, err := auth.MintCuratorAccess(secret, issuer, "curator-1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	curator, err := auth.ParsePortalAccess(secret, issuer, curatorTok)
+	if err != nil || curator.Subject != "curator-1" || curator.Role != "curator" {
+		t.Fatalf("curator claims %+v %v", curator, err)
 	}
 }
 

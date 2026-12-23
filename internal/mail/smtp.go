@@ -32,6 +32,21 @@ func (s SMTP) SendOTP(_ context.Context, to, code string) error {
 	return s.send(to, subject, body)
 }
 
+func (s SMTP) SendShortlisted(_ context.Context, to, artistName string) error {
+	body := "You have been shortlisted, " + artistName + ".\r\n"
+	return s.send(to, "You have been shortlisted", body)
+}
+
+func (s SMTP) SendExternalCuratorInvite(
+	_ context.Context,
+	to, firstName, lastName, portalURL, selectionDeadline string,
+) error {
+	body := "Hello " + firstName + " " + lastName + ".\r\n" +
+		"Sign in at " + portalURL + ".\r\n" +
+		"Selection deadline: " + selectionDeadline + ".\r\n"
+	return s.send(to, "External curator invitation", body)
+}
+
 func (s SMTP) send(to, subject, body string) error {
 	msg := "From: " + s.from + "\r\n" +
 		"To: " + to + "\r\n" +

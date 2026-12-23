@@ -22,3 +22,15 @@ func parsePage(q url.Values) (service.Page, error) {
 	}
 	return service.Page{Limit: limit, Offset: offset}, nil
 }
+
+func optionalRequestPage(r *http.Request) (*service.Page, error) {
+	q := r.URL.Query()
+	if q.Get("limit") == "" && q.Get("offset") == "" {
+		return nil, nil
+	}
+	page, err := parsePage(q)
+	if err != nil {
+		return nil, err
+	}
+	return &page, nil
+}

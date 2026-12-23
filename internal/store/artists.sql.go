@@ -25,6 +25,19 @@ func (q *Queries) CountArtists(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const countArtistsByIDs = `-- name: CountArtistsByIDs :one
+SELECT count(*)::bigint
+FROM artists
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountArtistsByIDs(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countArtistsByIDs, ids)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createArtist = `-- name: CreateArtist :one
 INSERT INTO artists (
     user_id,
@@ -254,6 +267,58 @@ func (q *Queries) GetArtistWithUser(ctx context.Context, id uuid.UUID) (GetArtis
 		&i.Handle,
 	)
 	return i, err
+}
+
+const listArtistsByIDs = `-- name: ListArtistsByIDs :many
+SELECT
+    a.id,
+    a.first_name,
+    a.last_name,
+    a.artist_name,
+    a.city,
+    a.nationality,
+    u.email
+FROM artists a
+JOIN users u ON u.id = a.user_id
+WHERE a.id = ANY($1::uuid[])
+`
+
+type ListArtistsByIDsRow struct {
+	ID          uuid.UUID `json:"id"`
+	FirstName   string    `json:"first_name"`
+	LastName    string    `json:"last_name"`
+	ArtistName  string    `json:"artist_name"`
+	City        *string   `json:"city"`
+	Nationality *string   `json:"nationality"`
+	Email       string    `json:"email"`
+}
+
+func (q *Queries) ListArtistsByIDs(ctx context.Context, ids []uuid.UUID) ([]ListArtistsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listArtistsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArtistsByIDsRow{}
+	for rows.Next() {
+		var i ListArtistsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FirstName,
+			&i.LastName,
+			&i.ArtistName,
+			&i.City,
+			&i.Nationality,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listArtistsWithUsers = `-- name: ListArtistsWithUsers :many

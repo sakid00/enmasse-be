@@ -110,6 +110,25 @@ type Page struct {
 	Offset int32
 }
 
+func slicePage[T any](items []T, page *Page) ([]T, int64) {
+	if items == nil {
+		items = []T{}
+	}
+	total := int64(len(items))
+	if page == nil {
+		return items, total
+	}
+	start := int(page.Offset)
+	if start > len(items) {
+		start = len(items)
+	}
+	end := start + int(page.Limit)
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[start:end], total
+}
+
 func pageOf[R, V any](
 	s *PortalService,
 	ctx context.Context,

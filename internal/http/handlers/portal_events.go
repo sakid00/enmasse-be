@@ -1,0 +1,217 @@
+package handlers
+
+import (
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/sakid00/enmasse-be/internal/domain"
+	"github.com/sakid00/enmasse-be/internal/service"
+)
+
+type PortalEventsHandler struct {
+	svc *service.PortalService
+}
+
+func NewPortalEventsHandler(svc *service.PortalService) *PortalEventsHandler {
+	return &PortalEventsHandler{svc: svc}
+}
+
+func (h *PortalEventsHandler) List(w http.ResponseWriter, r *http.Request) {
+	portalList(w, r, h.svc, requestPage, (*service.PortalService).ListEvents)
+}
+
+func (h *PortalEventsHandler) Groups(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	items, err := h.svc.ListEventGroups(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemList[service.EventGroupView]{Items: items})
+}
+
+func (h *PortalEventsHandler) OpenCall(w http.ResponseWriter, r *http.Request) {
+	id, page, err := h.eventPage(w, r)
+	if err != nil {
+		return
+	}
+	item, err := h.svc.ListEventOpenCall(r.Context(), id, page)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) RegisteredArtists(w http.ResponseWriter, r *http.Request) {
+	id, page, err := h.eventPage(w, r)
+	if err != nil {
+		return
+	}
+	item, err := h.svc.ListEventRegisteredArtists(r.Context(), id, page)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) eventPage(w http.ResponseWriter, r *http.Request) (uuid.UUID, *service.Page, error) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return uuid.Nil, nil, domain.ErrUnavailable
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return uuid.Nil, nil, err
+	}
+	page, err := optionalRequestPage(r)
+	if err != nil {
+		writeError(w, err)
+		return uuid.Nil, nil, err
+	}
+	return id, page, nil
+}
+
+func (h *PortalEventsHandler) Get(w http.ResponseWriter, r *http.Request) {
+	portalGet(w, r, h.svc, (*service.PortalService).GetEvent)
+}
+
+func (h *PortalEventsHandler) Create(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	body, err := eventBody(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reqID, ip := reqMeta(r)
+	item, err := h.svc.CreateEvent(r.Context(), actor, body.Name, body.Status, body.Reason, reqID, ip, body.Details)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) Patch(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	body, err := eventBody(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reqID, ip := reqMeta(r)
+	item, err := h.svc.PatchEvent(r.Context(), actor, id, body.Name, body.Status, body.Reason, reqID, ip, body.Details)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) PatchDetails(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Reason  string                   `json:"reason"`
+		Details service.EventDetailInput `json:"details"`
+	}
+	if err := decode(r, &body); err != nil {
+		writeError(w, errBadJSON())
+		return
+	}
+	reqID, ip := reqMeta(r)
+	item, err := h.svc.PatchEventDetails(r.Context(), actor, id, body.Reason, reqID, ip, body.Details)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) CompletePhase(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := decode(r, &body); err != nil {
+		writeError(w, errBadJSON())
+		return
+	}
+	reqID, ip := reqMeta(r)
+	if err := h.svc.CompletePhase(r.Context(), actor, id, body.Reason, reqID, ip); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *PortalEventsHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	portalWithReason(w, r, h.svc, (*service.PortalService).SoftDeleteEvent)
+}
+
+type eventWriteBody struct {
+	Reason  string                    `json:"reason"`
+	Name    string                    `json:"name"`
+	Status  string                    `json:"status"`
+	Details *service.EventDetailInput `json:"details"`
+}
+
+func eventBody(r *http.Request) (eventWriteBody, error) {
+	var body eventWriteBody
+	if err := decode(r, &body); err != nil {
+		return eventWriteBody{}, errBadJSON()
+	}
+	return body, nil
+}

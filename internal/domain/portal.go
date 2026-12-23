@@ -6,24 +6,40 @@ const (
 	AccountInternal = "internal"
 	RoleGodAdmin    = "god_admin"
 	RoleAdmin       = "admin"
+	RoleCurator     = "curator"
 
-	PermUsersView         = "users.view"
-	PermUsersCreate       = "users.create"
-	PermUsersUpdate       = "users.update"
-	PermUsersDelete       = "users.delete"
-	PermRolesView         = "roles.view"
-	PermRolesCreate       = "roles.create"
-	PermRolesUpdate       = "roles.update"
-	PermRolesDelete       = "roles.delete"
-	PermPermissionsView   = "permissions.view"
-	PermPermissionsCreate = "permissions.create"
-	PermPermissionsUpdate = "permissions.update"
-	PermPermissionsDelete = "permissions.delete"
-	PermActivityLogsView  = "activity_logs.view"
-	PermArtistsView       = "artists.view"
-	PermArtistsUpdate     = "artists.update"
-	PermVendorsView       = "vendors.view"
-	PermVendorsUpdate     = "vendors.update"
+	PermUsersView           = "users.view"
+	PermUsersCreate         = "users.create"
+	PermUsersUpdate         = "users.update"
+	PermUsersDelete         = "users.delete"
+	PermRolesView           = "roles.view"
+	PermRolesCreate         = "roles.create"
+	PermRolesUpdate         = "roles.update"
+	PermRolesDelete         = "roles.delete"
+	PermPermissionsView     = "permissions.view"
+	PermPermissionsCreate   = "permissions.create"
+	PermPermissionsUpdate   = "permissions.update"
+	PermPermissionsDelete   = "permissions.delete"
+	PermActivityLogsView    = "activity_logs.view"
+	PermArtistsView         = "artists.view"
+	PermArtistsUpdate       = "artists.update"
+	PermVendorsView         = "vendors.view"
+	PermVendorsUpdate       = "vendors.update"
+	PermEventListView       = "event_list.view"
+	PermEventListCreate     = "event_list.create"
+	PermEventListUpdate     = "event_list.update"
+	PermEventListDelete     = "event_list.delete"
+	PermEventDetailsView    = "event_details.view"
+	PermEventDetailsCreate  = "event_details.create"
+	PermEventDetailsUpdate  = "event_details.update"
+	PermEventDetailsDelete  = "event_details.delete"
+	PermCuratorsView        = "curators.view"
+	PermCuratorsCreate      = "curators.create"
+	PermCuratorsUpdate      = "curators.update"
+	PermCuratorsDelete      = "curators.delete"
+	PermCurationVotesView   = "curation_votes.view"
+	PermCurationVotesCreate = "curation_votes.create"
+	PermCurationVotesUpdate = "curation_votes.update"
 )
 
 func ValidPermissionAction(action string) bool {
@@ -50,6 +66,7 @@ func (p PortalPrincipal) CanReadActivity() bool {
 type PortalPrincipal struct {
 	UserID         uuid.UUID
 	UserInternalID uuid.UUID
+	CuratorID      uuid.UUID
 	Roles          []string
 	Permissions    []string
 	Bypass         bool

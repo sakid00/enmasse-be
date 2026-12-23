@@ -213,23 +213,32 @@ func (s *AuthService) VerifyEmail(ctx context.Context, userID uuid.UUID, code st
 
 func (s *AuthService) sendPublicOTP(ctx context.Context, email, purpose string) error {
 	user, err := s.db.Queries.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.sendCuratorOTP(ctx, email, purpose)
+	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
 		return err
 	}
-	switch purpose {
-	case domain.OTPClaim:
-		if user.PasswordHash != nil {
-			return nil
-		}
-	case domain.OTPReset:
-		if user.PasswordHash == nil {
-			return nil
-		}
-	default:
+	return s.sendAccountOTP(ctx, email, purpose, user.PasswordHash != nil)
+}
+
+func (s *AuthService) sendCuratorOTP(ctx context.Context, email, purpose string) error {
+	row, err := s.db.Queries.GetExternalCuratorByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.sendAccountOTP(ctx, email, purpose, row.PasswordHash != nil)
+}
+
+func (s *AuthService) sendAccountOTP(ctx context.Context, email, purpose string, hasPassword bool) error {
+	if purpose != domain.OTPClaim && purpose != domain.OTPReset {
 		return domain.ErrOTPPurpose
+	}
+	if !otpMatches(purpose, hasPassword) {
+		return nil
 	}
 	if err := s.issueOTP(ctx, email, purpose); err != nil {
 		if errors.Is(err, domain.ErrOTPResendWait) {

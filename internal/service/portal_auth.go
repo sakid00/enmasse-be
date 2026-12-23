@@ -54,14 +54,26 @@ func (s *PortalService) EmailStatus(ctx context.Context, raw string) (*EmailStat
 	if s == nil || s.db == nil {
 		return nil, domain.ErrUnavailable
 	}
-	user, err := s.db.Queries.GetUserByEmail(ctx, domain.CanonicalEmail(raw))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return &EmailStatus{Status: ClassifyPortalEmail(false, false)}, nil
-		}
+	email := domain.CanonicalEmail(raw)
+	user, err := s.db.Queries.GetUserByEmail(ctx, email)
+	if err == nil {
+		return &EmailStatus{Status: ClassifyPortalEmail(true, user.PasswordHash != nil)}, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("portal email status: %w", err)
 	}
-	return &EmailStatus{Status: ClassifyPortalEmail(true, user.PasswordHash != nil)}, nil
+	return s.curatorEmailStatus(ctx, email)
+}
+
+func (s *PortalService) curatorEmailStatus(ctx context.Context, email string) (*EmailStatus, error) {
+	row, err := s.db.Queries.GetExternalCuratorByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &EmailStatus{Status: EmailAvailable}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("portal curator email status: %w", err)
+	}
+	return &EmailStatus{Status: ClassifyPortalEmail(true, row.PasswordHash != nil)}, nil
 }
 
 func (s *PortalService) Login(ctx context.Context, email, password, turnstileToken, remoteIP, requestID string) (*PortalSession, error) {
@@ -72,18 +84,69 @@ func (s *PortalService) Login(ctx context.Context, email, password, turnstileTok
 		return nil, err
 	}
 	user, err := s.authenticatePortal(ctx, email, password)
-	if err != nil {
-		if err == domain.ErrUnauthorized {
-			s.logLogin(ctx, nil, "login_fail", email, remoteIP, requestID)
-		}
+	if err == nil {
+		return s.finishLogin(ctx, user, email, remoteIP, requestID)
+	}
+	if err != domain.ErrUnauthorized {
 		return nil, err
 	}
+	return s.loginCurator(ctx, email, password, remoteIP, requestID)
+}
+
+func (s *PortalService) finishLogin(ctx context.Context, user store.User, email, remoteIP, requestID string) (*PortalSession, error) {
 	sess, err := s.portalSession(user)
 	if err != nil {
 		return nil, err
 	}
 	s.logLogin(ctx, &user.ID, "login_success", domain.CanonicalEmail(email), remoteIP, requestID)
 	return sess, nil
+}
+
+func (s *PortalService) loginCurator(ctx context.Context, email, password, remoteIP, requestID string) (*PortalSession, error) {
+	sess, err := s.curatorLogin(ctx, email, password)
+	if err == nil {
+		s.logLogin(ctx, nil, "login_success", domain.CanonicalEmail(email), remoteIP, requestID)
+		return sess, nil
+	}
+	if err == domain.ErrUnauthorized {
+		s.logLogin(ctx, nil, "login_fail", email, remoteIP, requestID)
+	}
+	return nil, err
+}
+
+func (s *PortalService) curatorLogin(ctx context.Context, email, password string) (*PortalSession, error) {
+	if !domain.LooksLikeEmail(email) || s.db == nil || s.cfg == nil {
+		return nil, domain.ErrUnauthorized
+	}
+	row, err := s.db.Queries.GetExternalCuratorByEmail(ctx, domain.CanonicalEmail(email))
+	if err != nil {
+		return nil, mapNoRowsAs(err, domain.ErrUnauthorized, "portal curator login")
+	}
+	if row.PasswordHash == nil || !auth.Verify(*row.PasswordHash, password) {
+		return nil, domain.ErrUnauthorized
+	}
+	return s.curatorSession(row.ID, deref(row.Email))
+}
+
+func (s *PortalService) curatorSession(id uuid.UUID, email string) (*PortalSession, error) {
+	ttl := s.cfg.JWTPortalExpiry
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	tok, err := auth.MintCuratorAccess(s.cfg.JWTAccessSecret, s.cfg.JWTIssuer, id.String(), ttl)
+	if err != nil {
+		return nil, fmt.Errorf("mint curator access: %w", err)
+	}
+	return &PortalSession{
+		AccessToken: tok,
+		ExpiresIn:   int(ttl.Seconds()),
+		User: UserView{
+			ID:            id.String(),
+			Email:         email,
+			Role:          domain.RoleCurator,
+			EmailVerified: true,
+		},
+	}, nil
 }
 
 func (s *PortalService) authenticatePortal(ctx context.Context, email, password string) (store.User, error) {
@@ -118,10 +181,10 @@ func (s *PortalService) ForgotPassword(ctx context.Context, rawEmail string) err
 	}
 	email := domain.CanonicalEmail(rawEmail)
 	user, err := s.db.Queries.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.auth.sendPublicOTP(ctx, email, domain.OTPReset)
+	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
 		return fmt.Errorf("portal forgot password: %w", err)
 	}
 	if !s.canReset(ctx, user) {
@@ -165,7 +228,7 @@ func (s *PortalService) resendPortalOTP(ctx context.Context, email, purpose stri
 	ok := &OTPResendResult{OK: true}
 	user, err := s.db.Queries.GetUserByEmail(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ok, nil
+		return s.resendCuratorOTP(ctx, email, purpose)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("portal otp resend: %w", err)
@@ -178,6 +241,36 @@ func (s *PortalService) resendPortalOTP(ctx context.Context, email, purpose stri
 		return nil, err
 	}
 	return ok, nil
+}
+
+func (s *PortalService) resendCuratorOTP(ctx context.Context, email, purpose string) (*OTPResendResult, error) {
+	ok := &OTPResendResult{OK: true}
+	row, err := s.db.Queries.GetExternalCuratorByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ok, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("portal curator otp resend: %w", err)
+	}
+	if !otpMatches(purpose, row.PasswordHash != nil) {
+		slog.Info("portal curator otp resend skipped", "email", email, "purpose", purpose)
+		return ok, nil
+	}
+	if err := s.auth.issueOTP(ctx, email, purpose); err != nil {
+		return nil, err
+	}
+	return ok, nil
+}
+
+func otpMatches(purpose string, hasPassword bool) bool {
+	switch purpose {
+	case domain.OTPClaim:
+		return !hasPassword
+	case domain.OTPReset:
+		return hasPassword
+	default:
+		return false
+	}
 }
 
 func (s *PortalService) otpAllowed(ctx context.Context, purpose string, user store.User) bool {
@@ -231,6 +324,9 @@ func (s *PortalService) finishPortalPassword(
 	wrap string,
 ) error {
 	user, err := s.db.Queries.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.finishCuratorPassword(ctx, email, code, password, purpose)
+	}
 	if err != nil {
 		return mapNoRowsAs(err, domain.ErrInvalidOTP, wrap)
 	}
@@ -241,6 +337,30 @@ func (s *PortalService) finishPortalPassword(
 		return err
 	}
 	return s.writeVerifiedPassword(ctx, user.ID, password, wrap)
+}
+
+func (s *PortalService) finishCuratorPassword(ctx context.Context, email, code, password, purpose string) error {
+	row, err := s.db.Queries.GetExternalCuratorByEmail(ctx, email)
+	if err != nil {
+		return mapNoRowsAs(err, domain.ErrInvalidOTP, "portal curator password")
+	}
+	if !otpMatches(purpose, row.PasswordHash != nil) {
+		return domain.ErrInvalidOTP
+	}
+	if err := s.auth.consumeOTP(ctx, email, purpose, code); err != nil {
+		return err
+	}
+	hash, err := auth.Hash(password)
+	if err != nil {
+		return fmt.Errorf("portal curator password: hash: %w", err)
+	}
+	if err := s.db.Queries.SetCuratorPassword(ctx, store.SetCuratorPasswordParams{
+		ID:           row.ID,
+		PasswordHash: &hash,
+	}); err != nil {
+		return fmt.Errorf("portal curator password: update: %w", err)
+	}
+	return nil
 }
 
 func (s *PortalService) writeVerifiedPassword(ctx context.Context, userID uuid.UUID, password, wrap string) error {

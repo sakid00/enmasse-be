@@ -12,7 +12,11 @@ import (
 	"time"
 )
 
-const resendEmailsURL = "https://api.resend.com/emails"
+const (
+	resendEmailsURL                 = "https://api.resend.com/emails"
+	shortlistedTemplateID           = "5b9abf70-169f-4c8d-81fd-d3a715b1a48f"
+	externalCuratorInviteTemplateID = "9eba1ab8-f70f-47fd-8a3e-e457a46ca8b2"
+)
 
 type ResendMailer struct {
 	apiKey     string
@@ -43,8 +47,18 @@ type resendEmailRequest struct {
 }
 
 type resendTemplate struct {
-	ID        string         `json:"id"`
-	Variables map[string]any `json:"variables"`
+	ID        string          `json:"id"`
+	Variables resendVariables `json:"variables"`
+}
+
+type resendVariables struct {
+	Code              string `json:"code,omitempty"`
+	TTLMinutes        int    `json:"TTLMinutes,omitempty"`
+	ArtistName        string `json:"artistName,omitempty"`
+	FirstName         string `json:"firstName,omitempty"`
+	LastName          string `json:"lastName,omitempty"`
+	PortalURL         string `json:"portalUrl,omitempty"`
+	SelectionDeadline string `json:"selectionDeadline,omitempty"`
 }
 
 func (m *ResendMailer) SendOTP(ctx context.Context, to, code string) error {
@@ -56,9 +70,9 @@ func (m *ResendMailer) SendOTP(ctx context.Context, to, code string) error {
 		To:   []string{to},
 		Template: &resendTemplate{
 			ID: m.templateID,
-			Variables: map[string]any{
-				"code":       code,
-				"TTLMinutes": ttlMinutes(m.ttl),
+			Variables: resendVariables{
+				Code:       code,
+				TTLMinutes: ttlMinutes(m.ttl),
 			},
 		},
 	})
@@ -78,6 +92,44 @@ func (m *ResendMailer) SendClaim(ctx context.Context, to, setPasswordURL string)
 	})
 	if err != nil {
 		slog.Error("resend: send claim failed", "to", to, "from", m.from, "err", err)
+		return err
+	}
+	return nil
+}
+
+func (m *ResendMailer) SendShortlisted(ctx context.Context, to, artistName string) error {
+	return m.sendTemplate(ctx, to, shortlistedTemplateID, resendVariables{
+		ArtistName: artistName,
+	})
+}
+
+func (m *ResendMailer) SendExternalCuratorInvite(
+	ctx context.Context,
+	to, firstName, lastName, portalURL, selectionDeadline string,
+) error {
+	return m.sendTemplate(ctx, to, externalCuratorInviteTemplateID, resendVariables{
+		FirstName:         firstName,
+		LastName:          lastName,
+		PortalURL:         portalURL,
+		SelectionDeadline: selectionDeadline,
+	})
+}
+
+func (m *ResendMailer) sendTemplate(
+	ctx context.Context,
+	to, templateID string,
+	vars resendVariables,
+) error {
+	err := m.send(ctx, resendEmailRequest{
+		From: m.from,
+		To:   []string{to},
+		Template: &resendTemplate{
+			ID:        templateID,
+			Variables: vars,
+		},
+	})
+	if err != nil {
+		slog.Error("resend: send template failed", "to", to, "from", m.from, "template", templateID, "err", err)
 		return err
 	}
 	return nil

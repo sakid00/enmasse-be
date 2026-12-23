@@ -31,7 +31,7 @@ func main() {
 	}
 	defer db.Close()
 
-	portalSvc := service.NewPortalService(db, cfg, nil)
+	portalSvc := service.NewPortalService(db, cfg, nil, nil)
 
 	created, err := portalSvc.SeedGodAdmin(ctx, email)
 	if err != nil {

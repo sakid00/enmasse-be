@@ -45,6 +45,8 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 	portalLogs := handlers.NewPortalActivityHandler(portalSvc)
 	portalArtists := handlers.NewPortalArtistsHandler(portalSvc)
 	portalVendors := handlers.NewPortalVendorsHandler(portalSvc)
+	portalEvents := handlers.NewPortalEventsHandler(portalSvc)
+	portalCurators := handlers.NewPortalCuratorsHandler(portalSvc)
 
 	r.Get("/health", handlers.Health)
 
@@ -130,6 +132,30 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.With(mw.RequirePermission(domain.PermPermissionsDelete)).Delete("/permissions/{id}", portalPerms.Delete)
 
 					r.With(mw.RequireAdmin).Get("/activity-logs", portalLogs.List)
+
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list", portalEvents.List)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-groups", portalEvents.Groups)
+					r.With(mw.RequirePermission(domain.PermEventListCreate)).Post("/event-list", portalEvents.Create)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}", portalEvents.Get)
+					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/open-call", portalEvents.OpenCall)
+					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/registered-artists", portalEvents.RegisteredArtists)
+					r.With(mw.RequirePermission(domain.PermCuratorsView)).Get("/event-list/{id}/curators", portalCurators.ListForEvent)
+					r.With(mw.RequirePermission(domain.PermCuratorsUpdate)).Put("/event-list/{id}/curators", portalCurators.ReplaceForEvent)
+					r.With(mw.RequireAnyPermission(domain.PermCurationVotesView, domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Get("/event-list/{id}/curation", portalCurators.Board)
+					r.With(mw.RequireAnyPermission(domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Post("/event-list/{id}/curation-votes", portalCurators.Toggle)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Get("/event-list/{id}/curation-shortlist", portalCurators.Shortlist)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Post("/event-list/{id}/curation-shortlist", portalCurators.Confirm)
+					r.With(mw.RequirePermission(domain.PermCurationVotesView)).Get("/curator-events", portalCurators.Events)
+					r.With(mw.RequirePermission(domain.PermEventListUpdate)).Patch("/event-list/{id}", portalEvents.Patch)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Patch("/event-list/{id}/details", portalEvents.PatchDetails)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Post("/event-list/{id}/phase-complete", portalEvents.CompletePhase)
+					r.With(mw.RequirePermission(domain.PermEventListDelete)).Delete("/event-list/{id}", portalEvents.Delete)
+
+					r.With(mw.RequirePermission(domain.PermCuratorsView)).Get("/curators", portalCurators.List)
+					r.With(mw.RequirePermission(domain.PermCuratorsCreate)).Post("/curators", portalCurators.Create)
+					r.With(mw.RequirePermission(domain.PermCuratorsView)).Get("/curators/{id}", portalCurators.Get)
+					r.With(mw.RequirePermission(domain.PermCuratorsUpdate)).Patch("/curators/{id}", portalCurators.Patch)
+					r.With(mw.RequirePermission(domain.PermCuratorsDelete)).Delete("/curators/{id}", portalCurators.Delete)
 
 					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists", portalArtists.List)
 					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists/{id}", portalArtists.Get)

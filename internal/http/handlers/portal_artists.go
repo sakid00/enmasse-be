@@ -39,15 +39,20 @@ func (h *PortalArtistsHandler) Patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Reason             string   `json:"reason"`
-		ParticipatedEvents []string `json:"participatedEvents"`
+		Reason               string   `json:"reason"`
+		ParticipatedEventIds []string `json:"participatedEventIds"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeError(w, errBadJSON())
 		return
 	}
+	eventIDs, err := parseUUIDs(body.ParticipatedEventIds)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	reqID, ip := reqMeta(r)
-	item, err := h.svc.PatchArtistEvents(r.Context(), actor, id, body.ParticipatedEvents, body.Reason, reqID, ip)
+	item, err := h.svc.PatchArtistEvents(r.Context(), actor, id, eventIDs, body.Reason, reqID, ip)
 	if err != nil {
 		writeError(w, err)
 		return

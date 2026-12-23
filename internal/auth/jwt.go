@@ -17,6 +17,7 @@ const (
 	AudEnmasse       = "enmasse"
 	AudEnmassePortal = "enmasse-portal"
 	AudMassmaker     = "massmaker"
+	AudJicaf         = "jicaf"
 	IssMassmaker     = "massmaker"
 	IssEnmasse       = "enmasse"
 	SubMassmaker     = "massmaker-internal"
@@ -68,17 +69,25 @@ func ParseAccess(secret, issuer, token string) (*AccessClaims, error) {
 }
 
 func MintPortalAccess(secret, issuer, userID string, ttl time.Duration) (string, error) {
+	return mintPortalAccess(secret, issuer, userID, "internal", ttl)
+}
+
+func MintCuratorAccess(secret, issuer, curatorID string, ttl time.Duration) (string, error) {
+	return mintPortalAccess(secret, issuer, curatorID, domain.RoleCurator, ttl)
+}
+
+func mintPortalAccess(secret, issuer, subject, role string, ttl time.Duration) (string, error) {
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, AccessClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    issuer,
-			Subject:   userID,
+			Subject:   subject,
 			Audience:  jwt.ClaimStrings{AudEnmasse, AudEnmassePortal},
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 			ID:        uuid.NewString(),
 		},
-		Role: "internal",
+		Role: role,
 		Typ:  TypAccess,
 	})
 	return tok.SignedString([]byte(secret))
@@ -86,10 +95,14 @@ func MintPortalAccess(secret, issuer, userID string, ttl time.Duration) (string,
 
 func ParsePortalAccess(secret, issuer, token string) (*AccessClaims, error) {
 	claims, err := parseHS256(secret, token, &AccessClaims{}, domain.ErrUnauthorized, jwt.WithIssuer(issuer), jwt.WithAudience(AudEnmassePortal))
-	if err != nil || claims.Typ != TypAccess || claims.Role != "internal" {
+	if err != nil || claims.Typ != TypAccess || !portalRole(claims.Role) {
 		return nil, domain.ErrUnauthorized
 	}
 	return claims, nil
+}
+
+func portalRole(role string) bool {
+	return role == "internal" || role == domain.RoleCurator
 }
 
 func ParseService(secret, token string) (*ServiceClaims, error) {
@@ -101,12 +114,20 @@ func ParseService(secret, token string) (*ServiceClaims, error) {
 }
 
 func MintEnmasseService(secret string, ttl time.Duration) (string, error) {
+	return mintService(secret, ttl, AudMassmaker)
+}
+
+func MintJicafService(secret string, ttl time.Duration) (string, error) {
+	return mintService(secret, ttl, AudJicaf)
+}
+
+func mintService(secret string, ttl time.Duration, audience string) (string, error) {
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, ServiceClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    IssEnmasse,
 			Subject:   SubEnmasse,
-			Audience:  jwt.ClaimStrings{AudMassmaker},
+			Audience:  jwt.ClaimStrings{audience},
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},

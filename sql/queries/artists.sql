@@ -40,6 +40,24 @@ SELECT count(*)::bigint
 FROM artists a
 JOIN users u ON u.id = a.user_id;
 
+-- name: CountArtistsByIDs :one
+SELECT count(*)::bigint
+FROM artists
+WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: ListArtistsByIDs :many
+SELECT
+    a.id,
+    a.first_name,
+    a.last_name,
+    a.artist_name,
+    a.city,
+    a.nationality,
+    u.email
+FROM artists a
+JOIN users u ON u.id = a.user_id
+WHERE a.id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: GetArtistWithUser :one
 SELECT
     a.*,

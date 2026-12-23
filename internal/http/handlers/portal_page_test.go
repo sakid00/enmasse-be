@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -24,6 +25,23 @@ func TestParsePage(t *testing.T) {
 		{name: "limit over max", query: "limit=101", wantErr: true},
 		{name: "offset negative", query: "offset=-1", wantErr: true},
 	})
+}
+
+func TestOptionalRequestPage(t *testing.T) {
+	t.Parallel()
+	req := httptest.NewRequest(http.MethodGet, "/event-list/id/open-call", nil)
+	page, err := optionalRequestPage(req)
+	if err != nil || page != nil {
+		t.Fatalf("omitted page %v err %v", page, err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/event-list/id/open-call?limit=25&offset=50", nil)
+	page, err = optionalRequestPage(req)
+	if err != nil || page == nil || page.Limit != 25 || page.Offset != 50 {
+		t.Fatalf("paged %v err %v", page, err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/event-list/id/open-call?limit=101", nil)
+	_, err = optionalRequestPage(req)
+	requireValidationErr(t, err)
 }
 
 func pageLimitOffset(q url.Values) (int32, int32, error) {

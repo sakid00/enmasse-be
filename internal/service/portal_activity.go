@@ -93,9 +93,48 @@ func (s *PortalService) objectLiveName(ctx context.Context, objectType string, i
 		return s.roleLiveName(ctx, id)
 	case "permissions":
 		return s.permissionLiveName(ctx, id)
+	case "event_list":
+		return s.eventListLiveName(ctx, id)
+	case "event_details":
+		return s.eventDetailLiveName(ctx, id)
+	case "curators":
+		return s.curatorLiveName(ctx, id)
+	case "curation_votes":
+		return s.curationVoteLiveName(ctx, id)
 	default:
 		return ""
 	}
+}
+
+func (s *PortalService) eventListLiveName(ctx context.Context, id uuid.UUID) string {
+	row, err := s.db.Queries.GetEventList(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return row.Name
+}
+
+func (s *PortalService) eventDetailLiveName(ctx context.Context, id uuid.UUID) string {
+	row, err := s.db.Queries.GetEventDetailsByID(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return s.eventListLiveName(ctx, row.EventListID)
+}
+
+func (s *PortalService) curatorLiveName(ctx context.Context, id uuid.UUID) string {
+	row, err := s.db.Queries.GetCurator(ctx, id)
+	if err != nil {
+		return ""
+	}
+	if name := personName(row.FirstName, row.LastName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(row.Email)
+}
+
+func (s *PortalService) curationVoteLiveName(context.Context, uuid.UUID) string {
+	return "vote"
 }
 
 func (s *PortalService) userLiveName(ctx context.Context, id uuid.UUID) string {

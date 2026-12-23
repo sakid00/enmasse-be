@@ -10,6 +10,8 @@ import (
 
 	"github.com/sakid00/enmasse-be/internal/config"
 	"github.com/sakid00/enmasse-be/internal/domain"
+	"github.com/sakid00/enmasse-be/internal/jicaf"
+	"github.com/sakid00/enmasse-be/internal/mail"
 	"github.com/sakid00/enmasse-be/internal/massmaker"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
@@ -20,13 +22,18 @@ type PortalService struct {
 	db   *store.DB
 	cfg  *config.Config
 	auth *AuthService
+	mail mail.Mailer
 	mm   *massmaker.Client
+	jc   *jicaf.Client
 }
 
-func NewPortalService(db *store.DB, cfg *config.Config, auth *AuthService) *PortalService {
-	s := &PortalService{db: db, cfg: cfg, auth: auth}
+func NewPortalService(db *store.DB, cfg *config.Config, auth *AuthService, mailer mail.Mailer) *PortalService {
+	s := &PortalService{db: db, cfg: cfg, auth: auth, mail: mailer}
 	if cfg != nil && strings.TrimSpace(cfg.MassmakerAPIURL) != "" {
 		s.mm = massmaker.New(cfg.MassmakerAPIURL, cfg.JWTServiceSecret)
+	}
+	if cfg != nil && strings.TrimSpace(cfg.JicafAPIURL) != "" {
+		s.jc = jicaf.New(cfg.JicafAPIURL, cfg.JWTServiceSecret)
 	}
 	return s
 }
@@ -50,6 +57,32 @@ func (s *PortalService) LoadPortal(ctx context.Context, userID uuid.UUID) (*doma
 		Permissions:    perms,
 		Bypass:         bypass,
 	}, nil
+}
+
+func (s *PortalService) LoadCurator(ctx context.Context, curatorID uuid.UUID) (*domain.PortalPrincipal, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, err
+	}
+	row, err := s.db.Queries.GetExternalCuratorAuth(ctx, curatorID)
+	if err != nil {
+		return nil, mapNoRowsAs(err, domain.ErrUnauthorized, "portal load curator")
+	}
+	if row.PasswordHash == nil {
+		return nil, domain.ErrUnauthorized
+	}
+	return &domain.PortalPrincipal{
+		CuratorID:   row.ID,
+		Roles:       []string{domain.RoleCurator},
+		Permissions: curatorPermissions(),
+	}, nil
+}
+
+func curatorPermissions() []string {
+	return []string{
+		domain.PermCurationVotesView,
+		domain.PermCurationVotesCreate,
+		domain.PermCurationVotesUpdate,
+	}
 }
 
 func (s *PortalService) liveInternalByUserID(ctx context.Context, userID uuid.UUID) (store.UserInternal, error) {
@@ -119,6 +152,9 @@ type PortalProfile struct {
 }
 
 func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (*PortalProfile, error) {
+	if p.CuratorID != uuid.Nil {
+		return s.curatorProfile(ctx, p)
+	}
 	if err := s.requireDB(); err != nil {
 		return nil, err
 	}
@@ -144,6 +180,44 @@ func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (
 		Roles:       roles,
 		Permissions: perms,
 		Bypass:      p.Bypass,
+	}, nil
+}
+
+func (s *PortalService) curatorProfile(ctx context.Context, p domain.PortalPrincipal) (*PortalProfile, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, err
+	}
+	row, err := s.db.Queries.GetExternalCuratorAuth(ctx, p.CuratorID)
+	if err != nil {
+		return nil, mapNoRowsAs(err, domain.ErrUnauthorized, "portal curator profile")
+	}
+	if row.PasswordHash == nil {
+		return nil, domain.ErrUnauthorized
+	}
+	now := time.Now()
+	id := row.ID.String()
+	roles := nonempty(p.Roles)
+	perms := nonempty(p.Permissions)
+	return &PortalProfile{
+		User: UserView{
+			ID:            id,
+			Email:         deref(row.Email),
+			Role:          domain.RoleCurator,
+			EmailVerified: true,
+		},
+		Profile: UserInternalView{
+			ID:        id,
+			UserID:    id,
+			Email:     deref(row.Email),
+			FirstName: deref(row.FirstName),
+			LastName:  deref(row.LastName),
+			Active:    true,
+			Roles:     roles,
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+		Roles:       roles,
+		Permissions: perms,
 	}, nil
 }
 

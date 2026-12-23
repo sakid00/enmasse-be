@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
-	"strings"
+	"net/http"
 
 	"github.com/google/uuid"
 
@@ -11,29 +11,34 @@ import (
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
+type ArtistEventRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type ArtistView struct {
-	ID                 string   `json:"id"`
-	UserID             string   `json:"userId"`
-	Email              string   `json:"email"`
-	Handle             string   `json:"handle"`
-	FirstName          string   `json:"firstName"`
-	LastName           string   `json:"lastName"`
-	ArtistName         string   `json:"artistName"`
-	PhotoURL           string   `json:"photoUrl"`
-	Address            string   `json:"address"`
-	Province           string   `json:"province"`
-	City               string   `json:"city"`
-	District           string   `json:"district"`
-	WebsiteURL         string   `json:"websiteUrl"`
-	InstagramHandle    string   `json:"instagramHandle"`
-	TwitterHandle      string   `json:"twitterHandle"`
-	WhatsApp           string   `json:"whatsapp"`
-	Bio                string   `json:"bio"`
-	Nationality        string   `json:"nationality"`
-	ParticipatedEvents []string `json:"participatedEvents"`
-	ProfileComplete    bool     `json:"profileComplete"`
-	CreatedAt          string   `json:"createdAt"`
-	UpdatedAt          string   `json:"updatedAt"`
+	ID                 string           `json:"id"`
+	UserID             string           `json:"userId"`
+	Email              string           `json:"email"`
+	Handle             string           `json:"handle"`
+	FirstName          string           `json:"firstName"`
+	LastName           string           `json:"lastName"`
+	ArtistName         string           `json:"artistName"`
+	PhotoURL           string           `json:"photoUrl"`
+	Address            string           `json:"address"`
+	Province           string           `json:"province"`
+	City               string           `json:"city"`
+	District           string           `json:"district"`
+	WebsiteURL         string           `json:"websiteUrl"`
+	InstagramHandle    string           `json:"instagramHandle"`
+	TwitterHandle      string           `json:"twitterHandle"`
+	WhatsApp           string           `json:"whatsapp"`
+	Bio                string           `json:"bio"`
+	Nationality        string           `json:"nationality"`
+	ParticipatedEvents []ArtistEventRef `json:"participatedEvents"`
+	ProfileComplete    bool             `json:"profileComplete"`
+	CreatedAt          string           `json:"createdAt"`
+	UpdatedAt          string           `json:"updatedAt"`
 }
 
 func (s *PortalService) ListArtists(ctx context.Context, page Page) ([]ArtistView, int64, error) {
@@ -52,8 +57,13 @@ func (s *PortalService) ListArtists(ctx context.Context, page Page) ([]ArtistVie
 		return nil, 0, fmt.Errorf("list artists: %w", err)
 	}
 	out := make([]ArtistView, 0, len(rows))
+	ids := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, artistPortalView(row))
+		ids = append(ids, row.ID)
+	}
+	if err := s.attachArtistEvents(ctx, ids, out); err != nil {
+		return nil, 0, err
 	}
 	return out, total, nil
 }
@@ -66,11 +76,14 @@ func (s *PortalService) GetArtist(ctx context.Context, id uuid.UUID) (*ArtistVie
 	if err != nil {
 		return nil, mapNoRowsAs(err, domain.ErrNotFound, "portal artist")
 	}
-	view := artistPortalView(store.ListArtistsWithUsersRow(row))
-	return &view, nil
+	views := []ArtistView{artistPortalView(store.ListArtistsWithUsersRow(row))}
+	if err := s.attachArtistEvents(ctx, []uuid.UUID{id}, views); err != nil {
+		return nil, err
+	}
+	return &views[0], nil
 }
 
-func (s *PortalService) PatchArtistEvents(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, events []string, reason, requestID, ip string) (*ArtistView, error) {
+func (s *PortalService) PatchArtistEvents(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, eventIDs []uuid.UUID, reason, requestID, ip string) (*ArtistView, error) {
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
@@ -78,25 +91,86 @@ func (s *PortalService) PatchArtistEvents(ctx context.Context, actor domain.Port
 	if err != nil {
 		return nil, err
 	}
-	clean := normalizeEvents(events)
-	tx, q, err := s.begin(ctx, "portal artist events")
-	if err != nil {
+	clean := uniqueIDs(eventIDs)
+	if err := s.requireLiveEvents(ctx, clean); err != nil {
 		return nil, err
 	}
-	defer rollback(ctx, tx)
-	if _, err := q.UpdateArtistParticipatedEvents(ctx, store.UpdateArtistParticipatedEventsParams{
-		ID:                 id,
-		ParticipatedEvents: clean,
-	}); err != nil {
-		return nil, err
-	}
-	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", id, reason, requestID, ip, cur.ParticipatedEvents, clean); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.replaceArtistEvents(ctx, actor, id, cur.ParticipatedEvents, clean, reason, requestID, ip); err != nil {
 		return nil, err
 	}
 	return s.GetArtist(ctx, id)
+}
+
+func (s *PortalService) requireLiveEvents(ctx context.Context, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	count, err := s.db.Queries.CountLiveEventListIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if count != int64(len(ids)) {
+		return domain.NewAppError(http.StatusBadRequest, "validation", "unknown event")
+	}
+	return nil
+}
+
+func (s *PortalService) replaceArtistEvents(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, before []ArtistEventRef, ids []uuid.UUID, reason, requestID, ip string) error {
+	tx, q, err := s.begin(ctx, "portal artist events")
+	if err != nil {
+		return err
+	}
+	defer rollback(ctx, tx)
+	if err := q.SoftDeleteArtistEvents(ctx, id); err != nil {
+		return err
+	}
+	for _, eventID := range ids {
+		if _, err := q.CreateArtistEvent(ctx, store.CreateArtistEventParams{ArtistID: id, EventListID: eventID}); err != nil {
+			return err
+		}
+	}
+	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", id, reason, requestID, ip, before, ids); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *PortalService) attachArtistEvents(ctx context.Context, ids []uuid.UUID, views []ArtistView) error {
+	refs, err := s.artistEventRefs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		artistID, err := uuid.Parse(views[i].ID)
+		if err != nil {
+			return err
+		}
+		views[i].ParticipatedEvents = refs[artistID]
+	}
+	return nil
+}
+
+func (s *PortalService) artistEventRefs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID][]ArtistEventRef, error) {
+	out := map[uuid.UUID][]ArtistEventRef{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Queries.ListArtistEventsByArtistIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ArtistID] = append(out[row.ArtistID], ArtistEventRef{
+			ID:   row.EventListID.String(),
+			Name: row.Name,
+		})
+	}
+	for _, id := range ids {
+		if out[id] == nil {
+			out[id] = []ArtistEventRef{}
+		}
+	}
+	return out, nil
 }
 
 func artistPortalView(row store.ListArtistsWithUsersRow) ArtistView {
@@ -111,10 +185,6 @@ func artistPortalView(row store.ListArtistsWithUsersRow) ArtistView {
 		TwitterHandle:   deref(row.TwitterHandle),
 		WhatsApp:        deref(row.Whatsapp),
 		Bio:             deref(row.Bio),
-	}
-	events := row.ParticipatedEvents
-	if events == nil {
-		events = []string{}
 	}
 	return ArtistView{
 		ID:                 row.ID.String(),
@@ -135,27 +205,22 @@ func artistPortalView(row store.ListArtistsWithUsersRow) ArtistView {
 		WhatsApp:           deref(row.Whatsapp),
 		Bio:                deref(row.Bio),
 		Nationality:        deref(row.Nationality),
-		ParticipatedEvents: events,
+		ParticipatedEvents: []ArtistEventRef{},
 		ProfileComplete:    fields.Complete(),
 		CreatedAt:          row.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 		UpdatedAt:          row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
 
-func normalizeEvents(events []string) []string {
-	out := make([]string, 0, len(events))
-	seen := map[string]struct{}{}
-	for _, raw := range events {
-		name := strings.TrimSpace(raw)
-		if name == "" {
+func uniqueIDs(ids []uuid.UUID) []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(ids))
+	seen := map[uuid.UUID]struct{}{}
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
 			continue
 		}
-		key := strings.ToLower(name)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, name)
+		seen[id] = struct{}{}
+		out = append(out, id)
 	}
 	return out
 }

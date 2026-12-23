@@ -21,7 +21,7 @@ func testPortal(t *testing.T) *service.PortalService {
 		JWTPortalExpiry: time.Hour,
 	}
 	authSvc := service.NewAuthService(nil, cfg, turnstile.New(cfg), mail.Log{}, nil)
-	return service.NewPortalService(nil, cfg, authSvc)
+	return service.NewPortalService(nil, cfg, authSvc, mail.Log{})
 }
 
 func TestPortalLoginRequiresTurnstile(t *testing.T) {

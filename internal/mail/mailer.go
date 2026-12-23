@@ -11,6 +11,11 @@ import (
 type Mailer interface {
 	SendClaim(ctx context.Context, to, setPasswordURL string) error
 	SendOTP(ctx context.Context, to, code string) error
+	SendShortlisted(ctx context.Context, to, artistName string) error
+	SendExternalCuratorInvite(
+		ctx context.Context,
+		to, firstName, lastName, portalURL, selectionDeadline string,
+	) error
 }
 
 func New(cfg *config.Config) (Mailer, error) {

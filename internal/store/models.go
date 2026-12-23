@@ -53,6 +53,47 @@ type Artist struct {
 	ParticipatedEvents   []string   `json:"participated_events"`
 }
 
+type ArtistEvent struct {
+	ID          uuid.UUID `json:"id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type CurationShortlist struct {
+	ID            uuid.UUID `json:"id"`
+	EventDetailID uuid.UUID `json:"event_detail_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+	Deleted       bool      `json:"deleted"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type CurationVote struct {
+	ID            uuid.UUID `json:"id"`
+	EventDetailID uuid.UUID `json:"event_detail_id"`
+	CuratorID     uuid.UUID `json:"curator_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+	Deleted       bool      `json:"deleted"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type Curator struct {
+	ID                 uuid.UUID          `json:"id"`
+	Kind               string             `json:"kind"`
+	UserInternalID     *uuid.UUID         `json:"user_internal_id"`
+	Email              *string            `json:"email"`
+	FirstName          *string            `json:"first_name"`
+	LastName           *string            `json:"last_name"`
+	ParticipatedEvents []string           `json:"participated_events"`
+	InvitedAt          pgtype.Timestamptz `json:"invited_at"`
+	Deleted            bool               `json:"deleted"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+	PasswordHash       *string            `json:"password_hash"`
+}
+
 type EmailOtp struct {
 	ID             uuid.UUID          `json:"id"`
 	EmailCanonical string             `json:"email_canonical"`
@@ -62,6 +103,47 @@ type EmailOtp struct {
 	ConsumedAt     pgtype.Timestamptz `json:"consumed_at"`
 	AttemptCount   int32              `json:"attempt_count"`
 	CreatedAt      time.Time          `json:"created_at"`
+}
+
+type EventCurator struct {
+	ID            uuid.UUID `json:"id"`
+	EventDetailID uuid.UUID `json:"event_detail_id"`
+	CuratorID     uuid.UUID `json:"curator_id"`
+	Deleted       bool      `json:"deleted"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type EventDetail struct {
+	ID             uuid.UUID       `json:"id"`
+	EventListID    uuid.UUID       `json:"event_list_id"`
+	StartsOn       time.Time       `json:"starts_on"`
+	EndsOn         time.Time       `json:"ends_on"`
+	Address        *string         `json:"address"`
+	Province       *string         `json:"province"`
+	ProvinceCode   *string         `json:"province_code"`
+	City           *string         `json:"city"`
+	CityCode       *string         `json:"city_code"`
+	District       *string         `json:"district"`
+	DistrictCode   *string         `json:"district_code"`
+	PrimaryColor   string          `json:"primary_color"`
+	EnmassePercent int32           `json:"enmasse_percent"`
+	ArtistPercent  int32           `json:"artist_percent"`
+	UsesOpenCall   bool            `json:"uses_open_call"`
+	Phase          string          `json:"phase"`
+	Deleted        bool            `json:"deleted"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	IconPng        []byte          `json:"icon_png"`
+	PhaseSteps     json.RawMessage `json:"phase_steps"`
+}
+
+type EventList struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Status    string    `json:"status"`
+	Deleted   bool      `json:"deleted"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type FeatureFlag struct {

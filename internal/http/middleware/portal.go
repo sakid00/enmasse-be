@@ -12,10 +12,12 @@ import (
 
 const (
 	contextPrincipal contextKey = "portalPrincipal"
+	contextCuratorID contextKey = "curatorID"
 )
 
 type PortalLoader interface {
 	LoadPortal(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error)
+	LoadCurator(ctx context.Context, curatorID uuid.UUID) (*domain.PortalPrincipal, error)
 }
 
 func PortalJWT(secret, issuer string) func(http.Handler) http.Handler {
@@ -33,7 +35,11 @@ func PortalJWT(secret, issuer string) func(http.Handler) http.Handler {
 					writeAuthError(w, domain.ErrUnauthorized)
 					return
 				}
-				ctx := context.WithValue(r.Context(), contextUserID, id)
+				key := contextUserID
+				if claims.Role == domain.RoleCurator {
+					key = contextCuratorID
+				}
+				ctx := context.WithValue(r.Context(), key, id)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
@@ -53,12 +59,7 @@ func PortalIdentity(loader PortalLoader) func(http.Handler) http.Handler {
 				writeAuthError(w, domain.ErrUnavailable)
 				return
 			}
-			id, err := UserIDFromCtx(r.Context())
-			if err != nil {
-				writeAuthError(w, domain.ErrUnauthorized)
-				return
-			}
-			p, err := loader.LoadPortal(r.Context(), id)
+			p, err := loadPrincipal(r, loader)
 			if err != nil {
 				writeAuthError(w, toAppError(err))
 				return
@@ -89,6 +90,10 @@ func RequireAdmin(next http.Handler) http.Handler {
 }
 
 func RequirePermission(slug string) func(http.Handler) http.Handler {
+	return RequireAnyPermission(slug)
+}
+
+func RequireAnyPermission(slugs ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, err := PrincipalFromCtx(r.Context())
@@ -96,13 +101,41 @@ func RequirePermission(slug string) func(http.Handler) http.Handler {
 				writeAuthError(w, domain.ErrUnauthorized)
 				return
 			}
-			if !p.Allows(slug) {
+			if !allowsAny(p, slugs) {
 				writeAuthError(w, domain.ErrForbidden)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func allowsAny(p domain.PortalPrincipal, slugs []string) bool {
+	for _, slug := range slugs {
+		if p.Allows(slug) {
+			return true
+		}
+	}
+	return false
+}
+
+func loadPrincipal(r *http.Request, loader PortalLoader) (*domain.PortalPrincipal, error) {
+	if id, ok := curatorIDFromCtx(r.Context()); ok {
+		return loader.LoadCurator(r.Context(), id)
+	}
+	id, err := UserIDFromCtx(r.Context())
+	if err != nil {
+		return nil, domain.ErrUnauthorized
+	}
+	return loader.LoadPortal(r.Context(), id)
+}
+
+func curatorIDFromCtx(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(contextCuratorID).(uuid.UUID)
+	if !ok || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
 }
 
 func PrincipalFromCtx(ctx context.Context) (domain.PortalPrincipal, error) {
