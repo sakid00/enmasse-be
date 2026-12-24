@@ -1,11 +1,10 @@
-# Public host is health only. Auth and internal stay on the Massmaker-only
-# internal host. Site names come from ENMASSE_DOMAIN in the compose env.
-
+# Shared edge proxy for prod and STG on one VPS.
+# Portal UI stays on dash.enmasse.id / dash.stg.enmasse.id.
 {
 	email {$ACME_EMAIL}
 }
 
-api.{$ENMASSE_DOMAIN} {
+(security_headers) {
 	encode gzip zstd
 	header {
 		X-Content-Type-Options nosniff
@@ -16,60 +15,90 @@ api.{$ENMASSE_DOMAIN} {
 	}
 	@notLocalhost not host localhost 127.0.0.1
 	header @notLocalhost Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
 
+(public_health) {
+	import security_headers
 	@private path /v1/internal /v1/internal/* /v1/portal /v1/portal/* /v1/admin /v1/admin/* /swagger /swagger/*
 	handle @private {
 		respond 404
 	}
 	handle /health {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle {
 		respond 404
 	}
 }
 
-internal.api.{$ENMASSE_DOMAIN} {
+(internal_api) {
 	@notMaker not remote_ip {$MASSMAKER_EGRESS_IP}
 	handle @notMaker {
 		respond 404
 	}
 	handle /health {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle /v1/auth* {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle /v1/me* {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle /v1/internal* {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle {
 		respond 404
 	}
 }
 
-portal.api.{$ENMASSE_DOMAIN} {
-	encode gzip zstd
-	header {
-		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
-		X-Frame-Options DENY
-		Content-Security-Policy "frame-ancestors 'none'"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-	}
-	@notLocalhost not host localhost 127.0.0.1
-	header @notLocalhost Strict-Transport-Security "max-age=31536000; includeSubDomains"
-
+(portal_api) {
+	import security_headers
 	handle /health {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle /v1/portal* {
-		reverse_proxy api:8081
+		reverse_proxy {args[0]}
 	}
 	handle {
 		respond 404
 	}
+}
+
+(portal_ui) {
+	import security_headers
+	reverse_proxy {args[0]}
+}
+
+api.enmasse.id {
+	import public_health api:8081
+}
+
+internal.api.enmasse.id {
+	import internal_api api:8081
+}
+
+portal.api.enmasse.id {
+	import portal_api api:8081
+}
+
+api.stg.enmasse.id {
+	import public_health api-stg:8081
+}
+
+internal.api.stg.enmasse.id {
+	import internal_api api-stg:8081
+}
+
+portal.api.stg.enmasse.id {
+	import portal_api api-stg:8081
+}
+
+dash.enmasse.id {
+	import portal_ui portal-prod:3000
+}
+
+dash.stg.enmasse.id {
+	import portal_ui portal-stg:3000
 }

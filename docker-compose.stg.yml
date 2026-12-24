@@ -1,0 +1,61 @@
+# VPS STG API + Docker Postgres. Not the DigitalOcean managed cluster.
+#   docker network create enmasse || true
+#   docker compose -p enmasse-stg -f docker-compose.stg.yml up --build -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${STG_POSTGRES_USER:-enmasse}
+      POSTGRES_PASSWORD: ${STG_POSTGRES_PASSWORD:?set STG_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${STG_POSTGRES_DB:-enmasse}
+    ports:
+      - "127.0.0.1:5482:5432"
+    volumes:
+      - stg_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${STG_POSTGRES_USER:-enmasse} -d ${STG_POSTGRES_DB:-enmasse}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - stg
+
+  api-stg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - ${ENMASSE_ENV_FILE:-.env}
+    environment:
+      PORT: "8081"
+      APP_ENV: production
+      PASSWORD_WRAP_PRIVATE_KEY_FILE: /run/secrets/password-wrap.pem
+      DATABASE_URL: postgres://${STG_POSTGRES_USER:-enmasse}:${STG_POSTGRES_PASSWORD}@postgres:5432/${STG_POSTGRES_DB:-enmasse}?sslmode=disable
+    volumes:
+      - ${PASSWORD_WRAP_PEM:-./secrets/password-wrap.pem}:/run/secrets/password-wrap.pem:ro
+    ports:
+      - "127.0.0.1:8082:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      stg:
+      enmasse:
+        aliases:
+          - api-stg
+
+volumes:
+  stg_postgres_data:
+
+networks:
+  stg:
+  enmasse:
+    name: enmasse
+    external: true

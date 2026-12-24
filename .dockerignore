@@ -4,7 +4,9 @@
 .env.*
 !.env.example
 data/
+secrets/
 *.exe
 *.test
 *.md
 .cursor
+Jenkinsfile

@@ -54,7 +54,11 @@ func fail(err error) {
 }
 
 func changedGoFiles() ([]goFile, error) {
-	listed, err := git("diff", "--name-only", "--diff-filter=ACMR", "HEAD", "--", "*.go")
+	base := strings.TrimSpace(os.Getenv("NOANY_BASE"))
+	if base == "" {
+		base = "HEAD"
+	}
+	listed, err := git("diff", "--name-only", "--diff-filter=ACMR", base, "--", "*.go")
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +68,7 @@ func changedGoFiles() ([]goFile, error) {
 	}
 	var files []goFile
 	for _, path := range splitLines(listed) {
-		diff, err := git("diff", "-U0", "HEAD", "--", path)
+		diff, err := git("diff", "-U0", base, "--", path)
 		if err != nil {
 			return nil, err
 		}

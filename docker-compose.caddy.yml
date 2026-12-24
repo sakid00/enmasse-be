@@ -1,0 +1,30 @@
+# Shared edge proxy for prod and STG. Owns host ports 80/443.
+#   docker network create enmasse || true
+#   docker compose -p enmasse-caddy -f docker-compose.caddy.yml --env-file /opt/enmasse/caddy.env up -d
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      MASSMAKER_EGRESS_IP: ${MASSMAKER_EGRESS_IP:?set MASSMAKER_EGRESS_IP}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    networks:
+      - enmasse
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  enmasse:
+    name: enmasse
+    external: true
