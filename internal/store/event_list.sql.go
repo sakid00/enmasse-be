@@ -46,7 +46,7 @@ INSERT INTO event_details (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
-RETURNING id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps
+RETURNING id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps, trading_terms_key, trading_terms_uploaded_at
 `
 
 type CreateEventDetailsParams struct {
@@ -112,6 +112,8 @@ func (q *Queries) CreateEventDetails(ctx context.Context, arg CreateEventDetails
 		&i.UpdatedAt,
 		&i.IconPng,
 		&i.PhaseSteps,
+		&i.TradingTermsKey,
+		&i.TradingTermsUploadedAt,
 	)
 	return i, err
 }
@@ -149,7 +151,7 @@ func (q *Queries) CreateEventList(ctx context.Context, arg CreateEventListParams
 }
 
 const getEventDetailsByID = `-- name: GetEventDetailsByID :one
-SELECT id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps FROM event_details WHERE id = $1 AND NOT deleted
+SELECT id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps, trading_terms_key, trading_terms_uploaded_at FROM event_details WHERE id = $1 AND NOT deleted
 `
 
 func (q *Queries) GetEventDetailsByID(ctx context.Context, id uuid.UUID) (EventDetail, error) {
@@ -177,12 +179,14 @@ func (q *Queries) GetEventDetailsByID(ctx context.Context, id uuid.UUID) (EventD
 		&i.UpdatedAt,
 		&i.IconPng,
 		&i.PhaseSteps,
+		&i.TradingTermsKey,
+		&i.TradingTermsUploadedAt,
 	)
 	return i, err
 }
 
 const getEventDetailsByListID = `-- name: GetEventDetailsByListID :one
-SELECT id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps
+SELECT id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps, trading_terms_key, trading_terms_uploaded_at
 FROM event_details
 WHERE event_list_id = $1 AND NOT deleted
 `
@@ -212,6 +216,8 @@ func (q *Queries) GetEventDetailsByListID(ctx context.Context, eventListID uuid.
 		&i.UpdatedAt,
 		&i.IconPng,
 		&i.PhaseSteps,
+		&i.TradingTermsKey,
+		&i.TradingTermsUploadedAt,
 	)
 	return i, err
 }
@@ -244,7 +250,18 @@ func (q *Queries) GetEventList(ctx context.Context, id uuid.UUID) (GetEventListR
 }
 
 const listEventGroups = `-- name: ListEventGroups :many
-SELECT l.id, l.name, d.uses_open_call, d.phase, d.icon_png, d.phase_steps, d.primary_color
+SELECT
+    l.id,
+    l.name,
+    d.uses_open_call,
+    d.phase,
+    d.icon_png,
+    d.phase_steps,
+    d.primary_color,
+    EXISTS (
+        SELECT 1 FROM event_artists ea
+        WHERE ea.event_list_id = l.id AND NOT ea.deleted
+    ) AS has_artists
 FROM event_list l
 JOIN event_details d ON d.event_list_id = l.id AND NOT d.deleted
 WHERE NOT l.deleted
@@ -259,6 +276,7 @@ type ListEventGroupsRow struct {
 	IconPng      []byte          `json:"icon_png"`
 	PhaseSteps   json.RawMessage `json:"phase_steps"`
 	PrimaryColor string          `json:"primary_color"`
+	HasArtists   bool            `json:"has_artists"`
 }
 
 func (q *Queries) ListEventGroups(ctx context.Context) ([]ListEventGroupsRow, error) {
@@ -278,6 +296,7 @@ func (q *Queries) ListEventGroups(ctx context.Context) ([]ListEventGroupsRow, er
 			&i.IconPng,
 			&i.PhaseSteps,
 			&i.PrimaryColor,
+			&i.HasArtists,
 		); err != nil {
 			return nil, err
 		}
@@ -394,7 +413,7 @@ SET
     phase_steps = $17,
     updated_at = NOW()
 WHERE id = $1 AND NOT deleted
-RETURNING id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps
+RETURNING id, event_list_id, starts_on, ends_on, address, province, province_code, city, city_code, district, district_code, primary_color, enmasse_percent, artist_percent, uses_open_call, phase, deleted, created_at, updated_at, icon_png, phase_steps, trading_terms_key, trading_terms_uploaded_at
 `
 
 type UpdateEventDetailsParams struct {
@@ -460,6 +479,8 @@ func (q *Queries) UpdateEventDetails(ctx context.Context, arg UpdateEventDetails
 		&i.UpdatedAt,
 		&i.IconPng,
 		&i.PhaseSteps,
+		&i.TradingTermsKey,
+		&i.TradingTermsUploadedAt,
 	)
 	return i, err
 }

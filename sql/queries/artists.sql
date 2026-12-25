@@ -95,3 +95,39 @@ SET
     updated_at = NOW()
 WHERE user_id = $1
 RETURNING *;
+
+-- name: UpdateArtistOnboardingProfile :one
+UPDATE artists
+SET
+    first_name = $2,
+    last_name = $3,
+    artist_name = $4,
+    address = $5,
+    website_url = $6,
+    instagram_handle = $7,
+    twitter_handle = $8,
+    whatsapp = $9,
+    bio = $10,
+    nationality = $11,
+    province = $12,
+    province_code = $13,
+    city = $14,
+    city_code = $15,
+    district = $16,
+    district_code = $17,
+    passport_number = $18,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateArtistPhotoURL :one
+UPDATE artists
+SET photo_url = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateArtistPassportPhotoURL :one
+UPDATE artists
+SET passport_photo_url = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING *;

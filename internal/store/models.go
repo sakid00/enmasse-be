@@ -51,6 +51,8 @@ type Artist struct {
 	District             *string    `json:"district"`
 	DistrictCode         *string    `json:"district_code"`
 	ParticipatedEvents   []string   `json:"participated_events"`
+	PassportNumber       *string    `json:"passport_number"`
+	PassportPhotoUrl     *string    `json:"passport_photo_url"`
 }
 
 type ArtistEvent struct {
@@ -59,6 +61,25 @@ type ArtistEvent struct {
 	EventListID uuid.UUID `json:"event_list_id"`
 	Deleted     bool      `json:"deleted"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+type ArtistPayout struct {
+	ID                      uuid.UUID `json:"id"`
+	ArtistID                uuid.UUID `json:"artist_id"`
+	BankName                string    `json:"bank_name"`
+	Currency                string    `json:"currency"`
+	BankAddressCiphertext   []byte    `json:"bank_address_ciphertext"`
+	AccountHolderCiphertext []byte    `json:"account_holder_ciphertext"`
+	AccountNumberCiphertext []byte    `json:"account_number_ciphertext"`
+	SwiftCodeCiphertext     []byte    `json:"swift_code_ciphertext"`
+	IbanCiphertext          []byte    `json:"iban_ciphertext"`
+	RoutingNumberCiphertext []byte    `json:"routing_number_ciphertext"`
+	BranchCodeCiphertext    []byte    `json:"branch_code_ciphertext"`
+	AccountLast4            string    `json:"account_last4"`
+	KeyID                   string    `json:"key_id"`
+	Deleted                 bool      `json:"deleted"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }
 
 type CurationShortlist struct {
@@ -105,6 +126,18 @@ type EmailOtp struct {
 	CreatedAt      time.Time          `json:"created_at"`
 }
 
+type EventArtist struct {
+	ID          uuid.UUID  `json:"id"`
+	EventListID uuid.UUID  `json:"event_list_id"`
+	ArtistID    uuid.UUID  `json:"artist_id"`
+	Source      string     `json:"source"`
+	OpenCallID  *uuid.UUID `json:"open_call_id"`
+	ConfirmedAt time.Time  `json:"confirmed_at"`
+	Deleted     bool       `json:"deleted"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type EventCurator struct {
 	ID            uuid.UUID `json:"id"`
 	EventDetailID uuid.UUID `json:"event_detail_id"`
@@ -114,27 +147,29 @@ type EventCurator struct {
 }
 
 type EventDetail struct {
-	ID             uuid.UUID       `json:"id"`
-	EventListID    uuid.UUID       `json:"event_list_id"`
-	StartsOn       time.Time       `json:"starts_on"`
-	EndsOn         time.Time       `json:"ends_on"`
-	Address        *string         `json:"address"`
-	Province       *string         `json:"province"`
-	ProvinceCode   *string         `json:"province_code"`
-	City           *string         `json:"city"`
-	CityCode       *string         `json:"city_code"`
-	District       *string         `json:"district"`
-	DistrictCode   *string         `json:"district_code"`
-	PrimaryColor   string          `json:"primary_color"`
-	EnmassePercent int32           `json:"enmasse_percent"`
-	ArtistPercent  int32           `json:"artist_percent"`
-	UsesOpenCall   bool            `json:"uses_open_call"`
-	Phase          string          `json:"phase"`
-	Deleted        bool            `json:"deleted"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	IconPng        []byte          `json:"icon_png"`
-	PhaseSteps     json.RawMessage `json:"phase_steps"`
+	ID                     uuid.UUID          `json:"id"`
+	EventListID            uuid.UUID          `json:"event_list_id"`
+	StartsOn               time.Time          `json:"starts_on"`
+	EndsOn                 time.Time          `json:"ends_on"`
+	Address                *string            `json:"address"`
+	Province               *string            `json:"province"`
+	ProvinceCode           *string            `json:"province_code"`
+	City                   *string            `json:"city"`
+	CityCode               *string            `json:"city_code"`
+	District               *string            `json:"district"`
+	DistrictCode           *string            `json:"district_code"`
+	PrimaryColor           string             `json:"primary_color"`
+	EnmassePercent         int32              `json:"enmasse_percent"`
+	ArtistPercent          int32              `json:"artist_percent"`
+	UsesOpenCall           bool               `json:"uses_open_call"`
+	Phase                  string             `json:"phase"`
+	Deleted                bool               `json:"deleted"`
+	CreatedAt              time.Time          `json:"created_at"`
+	UpdatedAt              time.Time          `json:"updated_at"`
+	IconPng                []byte             `json:"icon_png"`
+	PhaseSteps             json.RawMessage    `json:"phase_steps"`
+	TradingTermsKey        string             `json:"trading_terms_key"`
+	TradingTermsUploadedAt pgtype.Timestamptz `json:"trading_terms_uploaded_at"`
 }
 
 type EventList struct {
@@ -144,6 +179,35 @@ type EventList struct {
 	Deleted   bool      `json:"deleted"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type EventStockItem struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	Category    string    `json:"category"`
+	SubCategory string    `json:"sub_category"`
+	ItemName    string    `json:"item_name"`
+	Variant     string    `json:"variant"`
+	Quantity    int32     `json:"quantity"`
+	Price       int32     `json:"price"`
+	Sku         string    `json:"sku"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	PhotoUrl    string    `json:"photo_url"`
+	Description string    `json:"description"`
+}
+
+type EventTradingTermAgreement struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	TermsKey    string    `json:"terms_key"`
+	AgreedAt    time.Time `json:"agreed_at"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type FeatureFlag struct {

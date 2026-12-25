@@ -57,7 +57,7 @@ func (s *PortalService) EmailStatus(ctx context.Context, raw string) (*EmailStat
 	email := domain.CanonicalEmail(raw)
 	user, err := s.db.Queries.GetUserByEmail(ctx, email)
 	if err == nil {
-		return &EmailStatus{Status: ClassifyPortalEmail(true, user.PasswordHash != nil)}, nil
+		return s.userEmailStatus(ctx, user)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("portal email status: %w", err)
@@ -163,13 +163,19 @@ func (s *PortalService) authenticatePortal(ctx context.Context, email, password 
 	if user.PasswordHash == nil || !auth.Verify(*user.PasswordHash, password) {
 		return store.User{}, domain.ErrUnauthorized
 	}
-	if user.Role != domain.AccountInternal {
-		return store.User{}, domain.ErrUnauthorized
+	if user.Role == domain.AccountInternal {
+		if _, err := s.LoadPortal(ctx, user.ID); err != nil {
+			return store.User{}, domain.ErrUnauthorized
+		}
+		return user, nil
 	}
-	if _, err := s.LoadPortal(ctx, user.ID); err != nil {
-		return store.User{}, domain.ErrUnauthorized
+	if user.Role == domain.RoleArtist {
+		if _, err := s.LoadArtist(ctx, user.ID); err != nil {
+			return store.User{}, domain.ErrUnauthorized
+		}
+		return user, nil
 	}
-	return user, nil
+	return store.User{}, domain.ErrUnauthorized
 }
 
 func (s *PortalService) ForgotPassword(ctx context.Context, rawEmail string) error {
@@ -285,23 +291,51 @@ func (s *PortalService) otpAllowed(ctx context.Context, purpose string, user sto
 }
 
 func (s *PortalService) canClaim(ctx context.Context, user store.User) bool {
-	if user.Role != domain.AccountInternal || user.PasswordHash != nil {
+	if user.PasswordHash != nil {
 		return false
 	}
-	if _, err := s.db.Queries.GetUserInternalByUserID(ctx, user.ID); err != nil {
+	if user.Role == domain.AccountInternal {
+		if _, err := s.db.Queries.GetUserInternalByUserID(ctx, user.ID); err != nil {
+			return false
+		}
+		return true
+	}
+	if user.Role != domain.RoleArtist {
 		return false
 	}
-	return true
+	return s.confirmedArtist(ctx, user.ID)
 }
 
 func (s *PortalService) canReset(ctx context.Context, user store.User) bool {
-	if user.Role != domain.AccountInternal || user.PasswordHash == nil {
+	if user.PasswordHash == nil {
 		return false
 	}
-	if _, err := s.LoadPortal(ctx, user.ID); err != nil {
+	if user.Role == domain.AccountInternal {
+		if _, err := s.LoadPortal(ctx, user.ID); err != nil {
+			return false
+		}
+		return true
+	}
+	if user.Role != domain.RoleArtist {
 		return false
 	}
-	return true
+	return s.confirmedArtist(ctx, user.ID)
+}
+
+func (s *PortalService) confirmedArtist(ctx context.Context, userID uuid.UUID) bool {
+	artist, err := s.db.Queries.GetArtistByUserID(ctx, userID)
+	if err != nil {
+		return false
+	}
+	n, err := s.db.Queries.CountLiveEventArtistsByArtist(ctx, artist.ID)
+	return err == nil && n > 0
+}
+
+func (s *PortalService) userEmailStatus(ctx context.Context, user store.User) (*EmailStatus, error) {
+	if user.Role == domain.RoleArtist && !s.confirmedArtist(ctx, user.ID) {
+		return &EmailStatus{Status: EmailRegistered}, nil
+	}
+	return &EmailStatus{Status: ClassifyPortalEmail(true, user.PasswordHash != nil)}, nil
 }
 
 func (s *PortalService) SetPassword(ctx context.Context, rawEmail, code, password string) error {
@@ -389,7 +423,13 @@ func (s *PortalService) portalSession(user store.User) (*PortalSession, error) {
 	if ttl <= 0 {
 		ttl = time.Hour
 	}
-	tok, err := auth.MintPortalAccess(s.cfg.JWTAccessSecret, s.cfg.JWTIssuer, user.ID.String(), ttl)
+	var tok string
+	var err error
+	if user.Role == domain.RoleArtist {
+		tok, err = auth.MintArtistPortalAccess(s.cfg.JWTAccessSecret, s.cfg.JWTIssuer, user.ID.String(), ttl)
+	} else {
+		tok, err = auth.MintPortalAccess(s.cfg.JWTAccessSecret, s.cfg.JWTIssuer, user.ID.String(), ttl)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("mint portal access: %w", err)
 	}

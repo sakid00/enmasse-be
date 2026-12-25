@@ -23,6 +23,32 @@ func (h *PortalArtistsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	portalGet(w, r, h.svc, (*service.PortalService).GetArtist)
 }
 
+func (h *PortalArtistsHandler) GetProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	h.getPhoto(w, r, "profile")
+}
+
+func (h *PortalArtistsHandler) GetPassportPhoto(w http.ResponseWriter, r *http.Request) {
+	h.getPhoto(w, r, "passport")
+}
+
+func (h *PortalArtistsHandler) getPhoto(w http.ResponseWriter, r *http.Request, kind string) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	file, err := h.svc.ArtistPhoto(r.Context(), id, kind)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePhoto(w, file.ContentType, file.Body)
+}
+
 func (h *PortalArtistsHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	actor, err := portalActor(r)
 	if err != nil {

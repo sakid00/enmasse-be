@@ -9,22 +9,26 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/sakid00/enmasse-be/internal/config"
+	"github.com/sakid00/enmasse-be/internal/datacrypt"
 	"github.com/sakid00/enmasse-be/internal/domain"
 	"github.com/sakid00/enmasse-be/internal/jicaf"
 	"github.com/sakid00/enmasse-be/internal/mail"
 	"github.com/sakid00/enmasse-be/internal/massmaker"
+	"github.com/sakid00/enmasse-be/internal/r2"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
 const portalPasswordMin = 15
 
 type PortalService struct {
-	db   *store.DB
-	cfg  *config.Config
-	auth *AuthService
-	mail mail.Mailer
-	mm   *massmaker.Client
-	jc   *jicaf.Client
+	db    *store.DB
+	cfg   *config.Config
+	auth  *AuthService
+	mail  mail.Mailer
+	mm    *massmaker.Client
+	jc    *jicaf.Client
+	crypt *datacrypt.Box
+	media *r2.Client
 }
 
 func NewPortalService(db *store.DB, cfg *config.Config, auth *AuthService, mailer mail.Mailer) *PortalService {
@@ -35,7 +39,50 @@ func NewPortalService(db *store.DB, cfg *config.Config, auth *AuthService, maile
 	if cfg != nil && strings.TrimSpace(cfg.JicafAPIURL) != "" {
 		s.jc = jicaf.New(cfg.JicafAPIURL, cfg.JWTServiceSecret)
 	}
+	s.crypt = loadArtistCrypt(cfg)
+	s.media = loadArtistMedia(cfg)
 	return s
+}
+
+func loadArtistMedia(cfg *config.Config) *r2.Client {
+	if cfg == nil {
+		client, err := r2.New(context.Background(), r2.Config{})
+		if err != nil {
+			return &r2.Client{}
+		}
+		return client
+	}
+	client, err := r2.New(context.Background(), r2.Config{
+		AccountID:       cfg.R2AccountID,
+		AccessKeyID:     cfg.R2AccessKeyID,
+		SecretAccessKey: cfg.R2SecretAccessKey,
+		Bucket:          cfg.R2Bucket,
+		Endpoint:        cfg.R2Endpoint,
+		PublicBaseURL:   cfg.R2PublicBaseURL,
+	})
+	if err != nil {
+		fallback, fallbackErr := r2.New(context.Background(), r2.Config{})
+		if fallbackErr != nil {
+			return &r2.Client{}
+		}
+		return fallback
+	}
+	return client
+}
+
+func loadArtistCrypt(cfg *config.Config) *datacrypt.Box {
+	if cfg == nil {
+		return nil
+	}
+	raw, err := cfg.ArtistDataKeyMaterial()
+	if err != nil {
+		return nil
+	}
+	box, err := datacrypt.New(raw, !cfg.IsProduction())
+	if err != nil {
+		return nil
+	}
+	return box
 }
 
 func (s *PortalService) LoadPortal(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error) {
@@ -56,6 +103,36 @@ func (s *PortalService) LoadPortal(ctx context.Context, userID uuid.UUID) (*doma
 		Roles:          roles,
 		Permissions:    perms,
 		Bypass:         bypass,
+	}, nil
+}
+
+func (s *PortalService) LoadArtist(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error) {
+	if err := s.requireDB(); err != nil {
+		return nil, err
+	}
+	user, err := s.db.Queries.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, mapNoRowsAs(err, domain.ErrUnauthorized, "portal load artist user")
+	}
+	if user.Role != "artist" || user.PasswordHash == nil {
+		return nil, domain.ErrUnauthorized
+	}
+	artist, err := s.db.Queries.GetArtistByUserID(ctx, user.ID)
+	if err != nil {
+		return nil, mapNoRowsAs(err, domain.ErrUnauthorized, "portal load artist")
+	}
+	n, err := s.db.Queries.CountLiveEventArtistsByArtist(ctx, artist.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n < 1 {
+		return nil, domain.ErrUnauthorized
+	}
+	return &domain.PortalPrincipal{
+		UserID:      user.ID,
+		ArtistID:    artist.ID,
+		Roles:       []string{"artist"},
+		Permissions: []string{},
 	}, nil
 }
 
@@ -155,6 +232,9 @@ func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (
 	if p.CuratorID != uuid.Nil {
 		return s.curatorProfile(ctx, p)
 	}
+	if p.ArtistID != uuid.Nil {
+		return s.artistSessionProfile(ctx, p)
+	}
 	if err := s.requireDB(); err != nil {
 		return nil, err
 	}
@@ -180,6 +260,38 @@ func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (
 		Roles:       roles,
 		Permissions: perms,
 		Bypass:      p.Bypass,
+	}, nil
+}
+
+func (s *PortalService) artistSessionProfile(ctx context.Context, p domain.PortalPrincipal) (*PortalProfile, error) {
+	artist, user, err := s.loadSelfArtist(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	id := artist.ID.String()
+	roles := nonempty(p.Roles)
+	return &PortalProfile{
+		User: userView(user),
+		Profile: UserInternalView{
+			ID:             id,
+			UserID:         user.ID.String(),
+			Email:          user.Email,
+			Handle:         user.Handle,
+			FirstName:      artist.FirstName,
+			LastName:       artist.LastName,
+			Address:        deref(artist.Address),
+			Province:       deref(artist.Province),
+			City:           deref(artist.City),
+			District:       deref(artist.District),
+			WhatsappNumber: deref(artist.Whatsapp),
+			Active:         true,
+			Roles:          roles,
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		},
+		Roles:       roles,
+		Permissions: []string{},
 	}, nil
 }
 
@@ -233,6 +345,9 @@ type PatchOwnProfileInput struct {
 }
 
 func (s *PortalService) PatchOwnProfile(ctx context.Context, p domain.PortalPrincipal, in PatchOwnProfileInput, requestID, ip string) (*UserInternalView, error) {
+	if p.ArtistID != uuid.Nil {
+		return nil, domain.ErrForbidden
+	}
 	if err := s.requireReady(in.Reason); err != nil {
 		return nil, err
 	}

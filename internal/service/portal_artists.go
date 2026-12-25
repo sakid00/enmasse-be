@@ -17,28 +17,31 @@ type ArtistEventRef struct {
 }
 
 type ArtistView struct {
-	ID                 string           `json:"id"`
-	UserID             string           `json:"userId"`
-	Email              string           `json:"email"`
-	Handle             string           `json:"handle"`
-	FirstName          string           `json:"firstName"`
-	LastName           string           `json:"lastName"`
-	ArtistName         string           `json:"artistName"`
-	PhotoURL           string           `json:"photoUrl"`
-	Address            string           `json:"address"`
-	Province           string           `json:"province"`
-	City               string           `json:"city"`
-	District           string           `json:"district"`
-	WebsiteURL         string           `json:"websiteUrl"`
-	InstagramHandle    string           `json:"instagramHandle"`
-	TwitterHandle      string           `json:"twitterHandle"`
-	WhatsApp           string           `json:"whatsapp"`
-	Bio                string           `json:"bio"`
-	Nationality        string           `json:"nationality"`
-	ParticipatedEvents []ArtistEventRef `json:"participatedEvents"`
-	ProfileComplete    bool             `json:"profileComplete"`
-	CreatedAt          string           `json:"createdAt"`
-	UpdatedAt          string           `json:"updatedAt"`
+	ID                 string             `json:"id"`
+	UserID             string             `json:"userId"`
+	Email              string             `json:"email"`
+	Handle             string             `json:"handle"`
+	FirstName          string             `json:"firstName"`
+	LastName           string             `json:"lastName"`
+	ArtistName         string             `json:"artistName"`
+	PhotoURL           string             `json:"photoUrl"`
+	Address            string             `json:"address"`
+	Province           string             `json:"province"`
+	City               string             `json:"city"`
+	District           string             `json:"district"`
+	WebsiteURL         string             `json:"websiteUrl"`
+	InstagramHandle    string             `json:"instagramHandle"`
+	TwitterHandle      string             `json:"twitterHandle"`
+	WhatsApp           string             `json:"whatsapp"`
+	Bio                string             `json:"bio"`
+	Nationality        string             `json:"nationality"`
+	ParticipatedEvents []ArtistEventRef   `json:"participatedEvents"`
+	ProfileComplete    bool               `json:"profileComplete"`
+	Banking            *ArtistBankingView `json:"banking,omitempty"`
+	PassportNumber     string             `json:"passportNumber,omitempty"`
+	PassportPhotoURL   string             `json:"passportPhotoUrl,omitempty"`
+	CreatedAt          string             `json:"createdAt"`
+	UpdatedAt          string             `json:"updatedAt"`
 }
 
 func (s *PortalService) ListArtists(ctx context.Context, page Page) ([]ArtistView, int64, error) {
@@ -80,6 +83,13 @@ func (s *PortalService) GetArtist(ctx context.Context, id uuid.UUID) (*ArtistVie
 	if err := s.attachArtistEvents(ctx, []uuid.UUID{id}, views); err != nil {
 		return nil, err
 	}
+	banking, err := s.bankingForArtist(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	views[0].Banking = banking
+	views[0].PassportNumber = deref(row.PassportNumber)
+	views[0].PassportPhotoURL = deref(row.PassportPhotoUrl)
 	return &views[0], nil
 }
 

@@ -86,6 +86,12 @@ func main() {
 	}
 	authSvc := service.NewAuthService(db, cfg, turnstile.New(cfg), mailer, wrap)
 	portalSvc := service.NewPortalService(db, cfg, authSvc, mailer)
+	if cfg.IsProduction() {
+		if _, err := cfg.ArtistDataKeyMaterial(); err != nil {
+			slog.Error("artist data key", "err", err)
+			os.Exit(1)
+		}
+	}
 	handler := apphttp.NewRouter(authSvc, portalSvc, apphttp.RouterOptions{
 		CORSOrigins:      cfg.CORSOrigins,
 		JWTAccessSecret:  cfg.JWTAccessSecret,

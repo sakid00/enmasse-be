@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -245,6 +246,36 @@ func (h *PortalCuratorsHandler) Shortlist(w http.ResponseWriter, r *http.Request
 }
 
 func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) {
+	h.confirmVotes(w, r, (*service.PortalService).ConfirmShortlist)
+}
+
+func (h *PortalCuratorsHandler) OnboardingShortlist(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	items, err := h.svc.VotedOnboardingArtists(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemList[service.ShortlistArtist]{Items: items})
+}
+
+func (h *PortalCuratorsHandler) ConfirmOnboarding(w http.ResponseWriter, r *http.Request) {
+	h.confirmVotes(w, r, (*service.PortalService).ConfirmOnboarding)
+}
+
+func (h *PortalCuratorsHandler) confirmVotes(
+	w http.ResponseWriter,
+	r *http.Request,
+	save func(*service.PortalService, context.Context, domain.PortalPrincipal, uuid.UUID, []uuid.UUID, string, string, string) error,
+) {
 	actor, err := portalActor(r)
 	if err != nil {
 		writeError(w, err)
@@ -273,7 +304,7 @@ func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	reqID, ip := reqMeta(r)
-	if err := h.svc.ConfirmShortlist(r.Context(), actor, id, ids, body.Reason, reqID, ip); err != nil {
+	if err := save(h.svc, r.Context(), actor, id, ids, body.Reason, reqID, ip); err != nil {
 		writeError(w, err)
 		return
 	}

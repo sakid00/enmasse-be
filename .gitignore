@@ -2,6 +2,8 @@
 data/
 secrets/*.pem
 !secrets/*.pem.example
+secrets/*.key
+!secrets/*.key.example
 *.exe
 *.test
 enmasse-be

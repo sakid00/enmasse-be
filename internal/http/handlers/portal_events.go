@@ -60,6 +60,122 @@ func (h *PortalEventsHandler) RegisteredArtists(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, item)
 }
 
+func (h *PortalEventsHandler) Artists(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	items, err := h.svc.ListEventArtists(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemList[service.EventArtistView]{Items: items})
+}
+
+func (h *PortalEventsHandler) Artist(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	artistID, err := pathUUID(r, "artistId")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	item, err := h.svc.GetEventArtist(r.Context(), id, artistID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) ArtistProductPhoto(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	artistID, err := pathUUID(r, "artistId")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	productID, err := pathUUID(r, "productId")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	file, err := h.svc.EventArtistProductPhoto(r.Context(), id, artistID, productID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePhoto(w, file.ContentType, file.Body)
+}
+
+func (h *PortalEventsHandler) GetTradingTerms(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	file, err := h.svc.EventTradingTerms(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePDF(w, file.Body)
+}
+
+func (h *PortalEventsHandler) PutTradingTerms(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	upload, err := readTermsUpload(w, r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reqID, ip := reqMeta(r)
+	item, err := h.svc.PutEventTradingTerms(r.Context(), actor, id, upload.File, upload.Reason, reqID, ip)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (h *PortalEventsHandler) eventPage(w http.ResponseWriter, r *http.Request) (uuid.UUID, *service.Page, error) {
 	if h.svc == nil {
 		writeError(w, domain.ErrUnavailable)

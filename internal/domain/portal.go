@@ -7,6 +7,7 @@ const (
 	RoleGodAdmin    = "god_admin"
 	RoleAdmin       = "admin"
 	RoleCurator     = "curator"
+	RoleArtist      = "artist"
 
 	PermUsersView           = "users.view"
 	PermUsersCreate         = "users.create"
@@ -67,6 +68,7 @@ type PortalPrincipal struct {
 	UserID         uuid.UUID
 	UserInternalID uuid.UUID
 	CuratorID      uuid.UUID
+	ArtistID       uuid.UUID
 	Roles          []string
 	Permissions    []string
 	Bypass         bool

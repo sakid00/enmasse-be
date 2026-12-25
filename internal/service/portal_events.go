@@ -36,6 +36,7 @@ var (
 	errEventIcon       = domain.NewAppError(http.StatusBadRequest, "validation", "icon must be a 20×20 PNG")
 	errEventPercent    = domain.NewAppError(http.StatusBadRequest, "validation", "commission percents must be between 0 and 100 and sum to 100")
 	errShortlist       = domain.NewAppError(http.StatusBadRequest, "validation", "confirm the voted artists before ending internal curation")
+	errOnboarding      = domain.NewAppError(http.StatusBadRequest, "validation", "confirm the voted artists before ending external curation")
 )
 
 type EventDetailInput struct {
@@ -72,8 +73,9 @@ type EventDetailView struct {
 	ArtistPercent  int32           `json:"artistPercent"`
 	UsesOpenCall   bool            `json:"usesOpenCall"`
 	Phase          string          `json:"phase"`
-	PhaseSteps     []PhaseStepView `json:"phaseSteps"`
-	IconPng        string          `json:"iconPng"`
+	PhaseSteps      []PhaseStepView `json:"phaseSteps"`
+	IconPng         string          `json:"iconPng"`
+	HasTradingTerms bool            `json:"hasTradingTerms"`
 }
 
 type EventView struct {
@@ -92,6 +94,7 @@ type EventGroupView struct {
 	Name         string `json:"name"`
 	UsesOpenCall bool   `json:"usesOpenCall"`
 	HasCuration  bool   `json:"hasCuration"`
+	HasArtists   bool   `json:"hasArtists"`
 	Phase        string `json:"phase"`
 	IconPng      string `json:"iconPng"`
 	PrimaryColor string `json:"primaryColor"`
@@ -154,6 +157,7 @@ func (s *PortalService) ListEventGroups(ctx context.Context) ([]EventGroupView, 
 			Name:         row.Name,
 			UsesOpenCall: row.UsesOpenCall,
 			HasCuration:  hasCurationStep(row.PhaseSteps),
+			HasArtists:   row.HasArtists,
 			Phase:        currentPhase(row.PhaseSteps, row.Phase, time.Now()),
 			IconPng:      encodeIcon(row.IconPng),
 			PrimaryColor: row.PrimaryColor,
@@ -402,7 +406,14 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	if details.Phase == phaseInternal {
 		return errShortlist
 	}
+	if details.Phase == phaseExternal {
+		return errOnboarding
+	}
 	steps, phase, err := completeCurrentStep(details.PhaseSteps, time.Now())
+	if err != nil {
+		return err
+	}
+	members, err := s.intakeRosterIfLast(ctx, details)
 	if err != nil {
 		return err
 	}
@@ -418,10 +429,18 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	}); err != nil {
 		return err
 	}
+	claims, err := s.writeRoster(ctx, q, details.EventListID, members)
+	if err != nil {
+		return err
+	}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_details", details.ID, reason, requestID, ip, nil, phaseActivity{Phase: phase}); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.mailClaimOTPs(ctx, claims)
+	return nil
 }
 
 func requireStepArtists(ctx context.Context, q *store.Queries, ids []uuid.UUID) error {
@@ -532,8 +551,9 @@ func detailView(row store.EventDetail) EventDetailView {
 		ArtistPercent:  row.ArtistPercent,
 		UsesOpenCall:   row.UsesOpenCall,
 		Phase:          currentPhase(row.PhaseSteps, row.Phase, time.Now()),
-		PhaseSteps:     phaseStepViews(row.PhaseSteps),
-		IconPng:        encodeIcon(row.IconPng),
+		PhaseSteps:      phaseStepViews(row.PhaseSteps),
+		IconPng:         encodeIcon(row.IconPng),
+		HasTradingTerms: strings.TrimSpace(row.TradingTermsKey) != "",
 	}
 }
 

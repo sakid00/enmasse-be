@@ -153,6 +153,14 @@ func TestPortalAccessRoundTrip(t *testing.T) {
 	if err != nil || curator.Subject != "curator-1" || curator.Role != "curator" {
 		t.Fatalf("curator claims %+v %v", curator, err)
 	}
+	artistTok, err := auth.MintArtistPortalAccess(secret, issuer, "artist-1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	artist, err := auth.ParsePortalAccess(secret, issuer, artistTok)
+	if err != nil || artist.Subject != "artist-1" || artist.Role != "artist" {
+		t.Fatalf("artist claims %+v %v", artist, err)
+	}
 }
 
 func TestPortalAccessRejects(t *testing.T) {
