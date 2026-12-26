@@ -93,22 +93,79 @@ func (s *PortalService) GetArtist(ctx context.Context, id uuid.UUID) (*ArtistVie
 	return &views[0], nil
 }
 
+type PatchArtistInput struct {
+	Reason               string
+	ParticipatedEventIDs *[]uuid.UUID
+	Profile              PatchArtistSelfInput
+	HasProfile           bool
+	HasBanking           bool
+}
+
 func (s *PortalService) PatchArtistEvents(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, eventIDs []uuid.UUID, reason, requestID, ip string) (*ArtistView, error) {
-	if err := s.requireReady(reason); err != nil {
+	return s.PatchArtist(ctx, actor, id, PatchArtistInput{
+		Reason:               reason,
+		ParticipatedEventIDs: &eventIDs,
+	}, requestID, ip)
+}
+
+func (s *PortalService) PatchArtist(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, in PatchArtistInput, requestID, ip string) (*ArtistView, error) {
+	if err := s.requireReady(in.Reason); err != nil {
 		return nil, err
+	}
+	if in.HasBanking {
+		return nil, domain.ErrForbidden
 	}
 	cur, err := s.GetArtist(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	clean := uniqueIDs(eventIDs)
-	if err := s.requireLiveEvents(ctx, clean); err != nil {
-		return nil, err
+	if in.HasProfile {
+		if err := s.patchArtistProfile(ctx, actor, id, in.Profile, in.Reason, requestID, ip); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.replaceArtistEvents(ctx, actor, id, cur.ParticipatedEvents, clean, reason, requestID, ip); err != nil {
-		return nil, err
+	if in.ParticipatedEventIDs != nil {
+		if err := s.replaceArtistEventIDs(ctx, actor, id, cur.ParticipatedEvents, *in.ParticipatedEventIDs, in.Reason, requestID, ip); err != nil {
+			return nil, err
+		}
 	}
 	return s.GetArtist(ctx, id)
+}
+
+func (s *PortalService) replaceArtistEventIDs(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, before []ArtistEventRef, eventIDs []uuid.UUID, reason, requestID, ip string) error {
+	clean := uniqueIDs(eventIDs)
+	if err := s.requireLiveEvents(ctx, clean); err != nil {
+		return err
+	}
+	return s.replaceArtistEvents(ctx, actor, id, before, clean, reason, requestID, ip)
+}
+
+func (s *PortalService) patchArtistProfile(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, in PatchArtistSelfInput, reason, requestID, ip string) error {
+	cur, err := s.db.Queries.GetArtistByID(ctx, id)
+	if err != nil {
+		return mapNoRowsAs(err, domain.ErrNotFound, "portal artist")
+	}
+	next, err := applyArtistSelfPatch(cur, in)
+	if err != nil {
+		return err
+	}
+	tx, q, err := s.begin(ctx, "portal artist profile")
+	if err != nil {
+		return err
+	}
+	defer rollback(ctx, tx)
+	updated, err := q.UpdateArtistOnboardingProfile(ctx, next)
+	if err != nil {
+		return err
+	}
+	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", id, reason, requestID, ip, artistProfileSnapshot(cur), artistProfileSnapshot(updated)); err != nil {
+		return err
+	}
+	return commit(ctx, tx, "portal artist profile")
+}
+
+func artistProfileSnapshot(artist store.Artist) ArtistSelfProfile {
+	return artistSelfView(artist, store.User{ID: artist.UserID})
 }
 
 func (s *PortalService) requireLiveEvents(ctx context.Context, ids []uuid.UUID) error {

@@ -3,9 +3,74 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/sakid00/enmasse-be/internal/domain"
 	"github.com/sakid00/enmasse-be/internal/service"
 )
+
+type artistPatchBody struct {
+	Reason               string    `json:"reason"`
+	ParticipatedEventIds *[]string `json:"participatedEventIds"`
+	FirstName            *string   `json:"firstName"`
+	LastName             *string   `json:"lastName"`
+	ArtistName           *string   `json:"artistName"`
+	Bio                  *string   `json:"bio"`
+	Nationality          *string   `json:"nationality"`
+	Address              *string   `json:"address"`
+	Province             *string   `json:"province"`
+	City                 *string   `json:"city"`
+	District             *string   `json:"district"`
+	WhatsApp             *string   `json:"whatsapp"`
+	InstagramHandle      *string   `json:"instagramHandle"`
+	TwitterHandle        *string   `json:"twitterHandle"`
+	WebsiteURL           *string   `json:"websiteUrl"`
+	PassportNumber       *string   `json:"passportNumber"`
+	BankName             *string   `json:"bankName"`
+	Currency             *string   `json:"currency"`
+	BankAddress          *string   `json:"bankAddress"`
+	AccountHolder        *string   `json:"accountHolder"`
+	AccountNumber        *string   `json:"accountNumber"`
+	SwiftCode            *string   `json:"swiftCode"`
+	IBAN                 *string   `json:"iban"`
+	RoutingNumber        *string   `json:"routingNumber"`
+	BranchCode           *string   `json:"branchCode"`
+}
+
+func artistPatchHasBanking(body artistPatchBody) bool {
+	return anyStringSet(
+		body.BankName, body.Currency, body.BankAddress, body.AccountHolder,
+		body.AccountNumber, body.SwiftCode, body.IBAN, body.RoutingNumber, body.BranchCode,
+	)
+}
+
+func artistPatchHasProfile(body artistPatchBody) bool {
+	return anyStringSet(
+		body.FirstName, body.LastName, body.ArtistName, body.Bio, body.Nationality,
+		body.Address, body.Province, body.City, body.District, body.WhatsApp,
+		body.InstagramHandle, body.TwitterHandle, body.WebsiteURL, body.PassportNumber,
+	)
+}
+
+func anyStringSet(values ...*string) bool {
+	for _, value := range values {
+		if value != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func artistPatchEventIDs(raw *[]string) (*[]uuid.UUID, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	ids, err := parseUUIDs(*raw)
+	if err != nil {
+		return nil, err
+	}
+	return &ids, nil
+}
 
 type PortalArtistsHandler struct {
 	svc *service.PortalService
@@ -64,21 +129,39 @@ func (h *PortalArtistsHandler) Patch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var body struct {
-		Reason               string   `json:"reason"`
-		ParticipatedEventIds []string `json:"participatedEventIds"`
-	}
+	var body artistPatchBody
 	if err := decode(r, &body); err != nil {
 		writeError(w, errBadJSON())
 		return
 	}
-	eventIDs, err := parseUUIDs(body.ParticipatedEventIds)
+	eventIDs, err := artistPatchEventIDs(body.ParticipatedEventIds)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	reqID, ip := reqMeta(r)
-	item, err := h.svc.PatchArtistEvents(r.Context(), actor, id, eventIDs, body.Reason, reqID, ip)
+	item, err := h.svc.PatchArtist(r.Context(), actor, id, service.PatchArtistInput{
+		Reason:               body.Reason,
+		ParticipatedEventIDs: eventIDs,
+		HasProfile:           artistPatchHasProfile(body),
+		HasBanking:           artistPatchHasBanking(body),
+		Profile: service.PatchArtistSelfInput{
+			FirstName:       body.FirstName,
+			LastName:        body.LastName,
+			ArtistName:      body.ArtistName,
+			Bio:             body.Bio,
+			Nationality:     body.Nationality,
+			Address:         body.Address,
+			Province:        body.Province,
+			City:            body.City,
+			District:        body.District,
+			WhatsApp:        body.WhatsApp,
+			InstagramHandle: body.InstagramHandle,
+			TwitterHandle:   body.TwitterHandle,
+			WebsiteURL:      body.WebsiteURL,
+			PassportNumber:  body.PassportNumber,
+		},
+	}, reqID, ip)
 	if err != nil {
 		writeError(w, err)
 		return
