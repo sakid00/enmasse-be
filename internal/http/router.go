@@ -138,6 +138,7 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-groups", portalEvents.Groups)
 					r.With(mw.RequirePermission(domain.PermEventListCreate)).Post("/event-list", portalEvents.Create)
 					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}", portalEvents.Get)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/overview", portalEvents.Overview)
 					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/open-call", portalEvents.OpenCall)
 					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/registered-artists", portalEvents.RegisteredArtists)
 					r.With(mw.RequirePermission(domain.PermCuratorsView)).Get("/event-list/{id}/curators", portalCurators.ListForEvent)

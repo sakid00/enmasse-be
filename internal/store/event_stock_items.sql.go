@@ -79,6 +79,35 @@ func (q *Queries) CreateEventStockItem(ctx context.Context, arg CreateEventStock
 	return i, err
 }
 
+const eventStockOverview = `-- name: EventStockOverview :one
+SELECT
+    count(*)::bigint AS product_count,
+    coalesce(sum(quantity), 0)::bigint AS total_quantity,
+    coalesce(sum(quantity::bigint * price::bigint), 0)::bigint AS declared_gmv,
+    count(DISTINCT artist_id)::bigint AS artists_with_stock
+FROM event_stock_items
+WHERE event_list_id = $1 AND NOT deleted
+`
+
+type EventStockOverviewRow struct {
+	ProductCount     int64 `json:"product_count"`
+	TotalQuantity    int64 `json:"total_quantity"`
+	DeclaredGmv      int64 `json:"declared_gmv"`
+	ArtistsWithStock int64 `json:"artists_with_stock"`
+}
+
+func (q *Queries) EventStockOverview(ctx context.Context, eventListID uuid.UUID) (EventStockOverviewRow, error) {
+	row := q.db.QueryRow(ctx, eventStockOverview, eventListID)
+	var i EventStockOverviewRow
+	err := row.Scan(
+		&i.ProductCount,
+		&i.TotalQuantity,
+		&i.DeclaredGmv,
+		&i.ArtistsWithStock,
+	)
+	return i, err
+}
+
 const getEventStockItem = `-- name: GetEventStockItem :one
 SELECT id, event_list_id, artist_id, category, sub_category, item_name, variant, quantity, price, sku, deleted, created_at, updated_at, photo_url, description FROM event_stock_items
 WHERE id = $1 AND NOT deleted

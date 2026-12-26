@@ -7,6 +7,15 @@ ORDER BY created_at ASC;
 SELECT artist_id, sku FROM event_stock_items
 WHERE NOT deleted AND sku <> '';
 
+-- name: EventStockOverview :one
+SELECT
+    count(*)::bigint AS product_count,
+    coalesce(sum(quantity), 0)::bigint AS total_quantity,
+    coalesce(sum(quantity::bigint * price::bigint), 0)::bigint AS declared_gmv,
+    count(DISTINCT artist_id)::bigint AS artists_with_stock
+FROM event_stock_items
+WHERE event_list_id = $1 AND NOT deleted;
+
 -- name: GetEventStockItem :one
 SELECT * FROM event_stock_items
 WHERE id = $1 AND NOT deleted;

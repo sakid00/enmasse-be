@@ -198,6 +198,10 @@ func (h *PortalEventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	portalGet(w, r, h.svc, (*service.PortalService).GetEvent)
 }
 
+func (h *PortalEventsHandler) Overview(w http.ResponseWriter, r *http.Request) {
+	portalGet(w, r, h.svc, (*service.PortalService).GetEventOverview)
+}
+
 func (h *PortalEventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	actor, err := portalActor(r)
 	if err != nil {
