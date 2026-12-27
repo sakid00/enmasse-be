@@ -44,6 +44,8 @@ var (
 	ErrEmailUnverified    = NewAppError(http.StatusForbidden, "email_unverified", "email is not verified")
 	ErrOTPPurpose         = NewAppError(http.StatusBadRequest, "validation", "invalid otp purpose")
 	ErrOTPRequired        = NewAppError(http.StatusBadRequest, "validation", "otp code required")
+	ErrSignedInOTP        = NewAppError(http.StatusBadRequest, "invalid_otp", "invalid or expired code")
+	ErrCurrentPassword    = NewAppError(http.StatusBadRequest, "validation", "current password is incorrect")
 )
 
 func IsAppError(err error) (*AppError, bool) {

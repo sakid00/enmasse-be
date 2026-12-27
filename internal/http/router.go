@@ -37,6 +37,7 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 	meH := handlers.NewMeHandler(authSvc)
 	intH := handlers.NewInternalHandler(authSvc)
 	portalAuth := handlers.NewPortalAuthHandler(portalSvc)
+	portalPassword := handlers.NewPortalPasswordHandler(portalSvc)
 	portalProfile := handlers.NewPortalProfileHandler(portalSvc)
 	portalFlags := handlers.NewPortalFeatureFlagsHandler(portalSvc)
 	portalUsers := handlers.NewPortalUsersHandler(portalSvc)
@@ -107,6 +108,9 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.Use(mw.GateFeatures(portalGate, portalFeaturePrefixes))
 					r.Get("/profile", portalProfile.Get)
 					r.Patch("/profile", portalProfile.Patch)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/otp/send", portalAuth.SendOTP)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/change/start", portalPassword.StartChange)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/change", portalPassword.Change)
 
 					r.With(mw.RequirePermission(domain.PermUsersView)).Get("/users", portalUsers.List)
 					r.With(

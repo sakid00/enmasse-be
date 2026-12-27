@@ -127,6 +127,7 @@ func (h *PortalArtistSelfHandler) PutBanking(w http.ResponseWriter, r *http.Requ
 		IBAN          string `json:"iban"`
 		RoutingNumber string `json:"routingNumber"`
 		BranchCode    string `json:"branchCode"`
+		Code          string `json:"code"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeError(w, errBadJSON())
@@ -142,6 +143,7 @@ func (h *PortalArtistSelfHandler) PutBanking(w http.ResponseWriter, r *http.Requ
 		IBAN:          body.IBAN,
 		RoutingNumber: body.RoutingNumber,
 		BranchCode:    body.BranchCode,
+		Code:          body.Code,
 	}, chiMiddleware.GetReqID(r.Context()), remoteIP(r))
 	if err != nil {
 		writeError(w, err)

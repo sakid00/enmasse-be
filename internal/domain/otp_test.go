@@ -4,7 +4,15 @@ import "testing"
 
 func TestParseOTPPurpose(t *testing.T) {
 	t.Parallel()
-	for _, purpose := range []string{OTPSignup, OTPClaim, OTPReset, OTPVerify} {
+	purposes := []string{
+		OTPSignup,
+		OTPClaim,
+		OTPReset,
+		OTPVerify,
+		OTPPasswordChange,
+		OTPBanking,
+	}
+	for _, purpose := range purposes {
 		got, err := ParseOTPPurpose(purpose)
 		if err != nil || got != purpose {
 			t.Fatalf("%s: got %q err=%v", purpose, got, err)

@@ -109,6 +109,31 @@ func (h *PortalAuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request
 	h.withPasswordCode(w, r, h.svc.ResetPassword)
 }
 
+func (h *PortalAuthHandler) SendOTP(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	var body struct {
+		Purpose string `json:"purpose"`
+	}
+	if err := decode(r, &body); err != nil {
+		writeError(w, errBadJSON())
+		return
+	}
+	out, err := h.svc.SendPortalOTP(r.Context(), actor, body.Purpose)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (h *PortalAuthHandler) ResendOTP(w http.ResponseWriter, r *http.Request) {
 	if h.svc == nil {
 		writeError(w, domain.ErrUnavailable)

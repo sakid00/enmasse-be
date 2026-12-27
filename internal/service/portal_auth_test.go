@@ -135,6 +135,80 @@ func TestPortalResendOTPRejectsSignup(t *testing.T) {
 	}
 }
 
+func TestPortalResendOTPRejectsSignedInPurposes(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	for _, purpose := range []string{domain.OTPPasswordChange, domain.OTPBanking} {
+		_, err := svc.ResendOTP(context.Background(), "ada@enmasse.id", purpose)
+		if err != domain.ErrOTPPurpose {
+			t.Fatalf("%s: got %v", purpose, err)
+		}
+	}
+}
+
+func TestSendPortalOTPRejectsPublicPurpose(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPReset)
+	if err != domain.ErrOTPPurpose {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSendPortalOTPBankingRequiresArtist(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPBanking)
+	if err != domain.ErrForbidden {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSendPortalOTPNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPPasswordChange)
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestStartPasswordChangeMinLength(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.StartPasswordChange(context.Background(), domain.PortalPrincipal{}, "current-password", "shortpassword1")
+	if err != domain.ErrWeakPortalPassword {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestStartPasswordChangeNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.StartPasswordChange(context.Background(), domain.PortalPrincipal{}, "current-password", "password15chars")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestChangePasswordRequiresOTP(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.ChangePassword(context.Background(), domain.PortalPrincipal{}, "current-password", "password15chars", "")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPutArtistBankingRequiresOTP(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.PutArtistBanking(context.Background(), domain.PortalPrincipal{}, service.ArtistBankingInput{}, "", "")
+	if err != domain.ErrOTPRequired {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestPortalResendOTPClaimBadEmailOK(t *testing.T) {
 	t.Parallel()
 	svc := testPortal(t)

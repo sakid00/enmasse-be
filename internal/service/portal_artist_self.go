@@ -122,6 +122,7 @@ type ArtistBankingInput struct {
 	IBAN          string
 	RoutingNumber string
 	BranchCode    string
+	Code          string
 }
 
 type StockItemInput struct {
@@ -187,7 +188,13 @@ func (s *PortalService) ArtistBanking(ctx context.Context, actor domain.PortalPr
 }
 
 func (s *PortalService) PutArtistBanking(ctx context.Context, actor domain.PortalPrincipal, in ArtistBankingInput, requestID, ip string) (*ArtistBankingView, error) {
+	if strings.TrimSpace(in.Code) == "" {
+		return nil, domain.ErrOTPRequired
+	}
 	if _, _, err := s.loadSelfArtist(ctx, actor); err != nil {
+		return nil, err
+	}
+	if err := s.consumeSignedInOTP(ctx, actor, domain.OTPBanking, in.Code); err != nil {
 		return nil, err
 	}
 	return s.saveBanking(ctx, actor, actor.ArtistID, in, artistSelfReason, requestID, ip)

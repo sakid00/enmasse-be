@@ -269,6 +269,9 @@ func TestPortalProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodGet, "/v1/portal/roles"},
 		{http.MethodGet, "/v1/portal/permissions"},
 		{http.MethodGet, "/v1/portal/activity-logs"},
+		{http.MethodPost, "/v1/portal/otp/send"},
+		{http.MethodPost, "/v1/portal/password/change/start"},
+		{http.MethodPost, "/v1/portal/password/change"},
 	}
 	for _, p := range paths {
 		rec := httptest.NewRecorder()
