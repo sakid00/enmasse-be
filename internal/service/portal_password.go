@@ -46,8 +46,8 @@ func (s *PortalService) checkPasswordChange(
 	actor domain.PortalPrincipal,
 	current, next string,
 ) error {
-	if len(next) < portalPasswordMin {
-		return domain.ErrWeakPortalPassword
+	if err := checkPortalPassword(next); err != nil {
+		return err
 	}
 	if err := s.requireAuthDB(); err != nil {
 		return err

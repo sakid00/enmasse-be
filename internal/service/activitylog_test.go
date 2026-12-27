@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/sakid00/enmasse-be/internal/domain"
@@ -16,6 +17,12 @@ func TestRequireReason(t *testing.T) {
 	}
 	if err := service.RequireReason("correct city"); err != nil {
 		t.Fatalf("got %v", err)
+	}
+	if err := service.RequireReason(strings.Repeat("a", 501)); err == nil {
+		t.Fatal("long reason must fail")
+	}
+	if err := service.RequireReason("bad\nreason"); err == nil {
+		t.Fatal("control characters must fail")
 	}
 }
 

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -64,10 +62,8 @@ var secretJSONKeys = map[string]struct{}{
 }
 
 func RequireReason(reason string) error {
-	if strings.TrimSpace(reason) == "" {
-		return domain.NewAppError(http.StatusBadRequest, "validation", "reason is required")
-	}
-	return nil
+	_, err := cleanPortalText(reason, portalReasonMax, true, "reason is required")
+	return err
 }
 
 func StripSecretJSON(raw json.RawMessage) json.RawMessage {

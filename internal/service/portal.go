@@ -18,8 +18,6 @@ import (
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
-const portalPasswordMin = 15
-
 type PortalService struct {
 	db    *store.DB
 	cfg   *config.Config

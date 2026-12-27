@@ -254,6 +254,10 @@ func applyInternalPatch(cur store.UserInternal, in internalPatch) (store.UpdateU
 	if err != nil {
 		return store.UpdateUserInternalParams{}, err
 	}
+	address, province, city, district, err := patchInternalPlace(cur, in)
+	if err != nil {
+		return store.UpdateUserInternalParams{}, err
+	}
 	wa := cur.WhatsappNumber
 	if in.WhatsappNumber != nil {
 		wa, err = optionalWhatsApp(*in.WhatsappNumber)
@@ -269,34 +273,60 @@ func applyInternalPatch(cur store.UserInternal, in internalPatch) (store.UpdateU
 		ID:             cur.ID,
 		FirstName:      first,
 		LastName:       last,
-		Address:        patchOptional(cur.Address, in.Address),
-		Province:       patchOptional(cur.Province, in.Province),
-		City:           patchOptional(cur.City, in.City),
-		District:       patchOptional(cur.District, in.District),
+		Address:        address,
+		Province:       province,
+		City:           city,
+		District:       district,
 		WhatsappNumber: wa,
 		Active:         active,
 	}, nil
 }
 
-func patchOptional(cur *string, in *string) *string {
-	if in == nil {
-		return cur
+func patchInternalPlace(cur store.UserInternal, in internalPatch) (*string, *string, *string, *string, error) {
+	address, err := patchOptional(cur.Address, in.Address, portalAddressMax)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
-	return strPtr(strings.TrimSpace(*in))
+	province, err := patchOptional(cur.Province, in.Province, portalPlaceMax)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	city, err := patchOptional(cur.City, in.City, portalPlaceMax)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	district, err := patchOptional(cur.District, in.District, portalPlaceMax)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return address, province, city, district, nil
+}
+
+func patchOptional(cur *string, in *string, max int) (*string, error) {
+	if in == nil {
+		return cur, nil
+	}
+	s, err := cleanPortalText(*in, max, false, "")
+	if err != nil {
+		return nil, err
+	}
+	return strPtr(s), nil
 }
 
 func patchRequiredName(curFirst, curLast string, first, last *string) (string, string, error) {
 	if first != nil {
-		curFirst = strings.TrimSpace(*first)
-		if curFirst == "" {
-			return "", "", domain.NewAppError(400, "validation", "firstName is required")
+		clean, err := cleanPortalText(*first, portalNameMax, true, "firstName is required")
+		if err != nil {
+			return "", "", err
 		}
+		curFirst = clean
 	}
 	if last != nil {
-		curLast = strings.TrimSpace(*last)
-		if curLast == "" {
-			return "", "", domain.NewAppError(400, "validation", "lastName is required")
+		clean, err := cleanPortalText(*last, portalNameMax, true, "lastName is required")
+		if err != nil {
+			return "", "", err
 		}
+		curLast = clean
 	}
 	return curFirst, curLast, nil
 }

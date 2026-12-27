@@ -51,7 +51,7 @@ func (p ProfileFields) Missing() []string {
 	if !hasSocial {
 		missing = append(missing, MissingSocial)
 	}
-	if !ValidWhatsApp(p.WhatsApp) {
+	if !ValidArtistWhatsApp(p.WhatsApp) {
 		missing = append(missing, MissingWhatsApp)
 	}
 	return missing
@@ -107,5 +107,10 @@ func (p VendorFields) Complete() bool {
 
 func ValidWhatsApp(raw string) bool {
 	got, err := NormalizeWhatsApp(raw)
+	return err == nil && got != ""
+}
+
+func ValidArtistWhatsApp(raw string) bool {
+	got, err := NormalizeArtistWhatsApp(raw)
 	return err == nil && got != ""
 }

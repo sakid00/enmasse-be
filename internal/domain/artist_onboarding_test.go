@@ -71,4 +71,8 @@ func TestArtistOnboardingComplete(t *testing.T) {
 	if !overseas.Complete() {
 		t.Fatal("passport number and photo should complete overseas onboarding")
 	}
+	overseas.WhatsApp = "+819012345678"
+	if !overseas.Complete() {
+		t.Fatal("international whatsapp should complete overseas onboarding")
+	}
 }

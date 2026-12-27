@@ -58,21 +58,21 @@ type EventDetailInput struct {
 }
 
 type EventDetailView struct {
-	ID             string          `json:"id"`
-	StartsOn       string          `json:"startsOn"`
-	EndsOn         string          `json:"endsOn"`
-	Address        string          `json:"address"`
-	Province       string          `json:"province"`
-	ProvinceCode   string          `json:"provinceCode"`
-	City           string          `json:"city"`
-	CityCode       string          `json:"cityCode"`
-	District       string          `json:"district"`
-	DistrictCode   string          `json:"districtCode"`
-	PrimaryColor   string          `json:"primaryColor"`
-	EnmassePercent int32           `json:"enmassePercent"`
-	ArtistPercent  int32           `json:"artistPercent"`
-	UsesOpenCall   bool            `json:"usesOpenCall"`
-	Phase          string          `json:"phase"`
+	ID              string          `json:"id"`
+	StartsOn        string          `json:"startsOn"`
+	EndsOn          string          `json:"endsOn"`
+	Address         string          `json:"address"`
+	Province        string          `json:"province"`
+	ProvinceCode    string          `json:"provinceCode"`
+	City            string          `json:"city"`
+	CityCode        string          `json:"cityCode"`
+	District        string          `json:"district"`
+	DistrictCode    string          `json:"districtCode"`
+	PrimaryColor    string          `json:"primaryColor"`
+	EnmassePercent  int32           `json:"enmassePercent"`
+	ArtistPercent   int32           `json:"artistPercent"`
+	UsesOpenCall    bool            `json:"usesOpenCall"`
+	Phase           string          `json:"phase"`
 	PhaseSteps      []PhaseStepView `json:"phaseSteps"`
 	IconPng         string          `json:"iconPng"`
 	HasTradingTerms bool            `json:"hasTradingTerms"`
@@ -536,21 +536,21 @@ func eventFromRow(row store.GetEventListRow, details *EventDetailView) EventView
 
 func detailView(row store.EventDetail) EventDetailView {
 	return EventDetailView{
-		ID:             row.ID.String(),
-		StartsOn:       row.StartsOn.Format(eventDateLayout),
-		EndsOn:         row.EndsOn.Format(eventDateLayout),
-		Address:        deref(row.Address),
-		Province:       deref(row.Province),
-		ProvinceCode:   deref(row.ProvinceCode),
-		City:           deref(row.City),
-		CityCode:       deref(row.CityCode),
-		District:       deref(row.District),
-		DistrictCode:   deref(row.DistrictCode),
-		PrimaryColor:   row.PrimaryColor,
-		EnmassePercent: row.EnmassePercent,
-		ArtistPercent:  row.ArtistPercent,
-		UsesOpenCall:   row.UsesOpenCall,
-		Phase:          currentPhase(row.PhaseSteps, row.Phase, time.Now()),
+		ID:              row.ID.String(),
+		StartsOn:        row.StartsOn.Format(eventDateLayout),
+		EndsOn:          row.EndsOn.Format(eventDateLayout),
+		Address:         deref(row.Address),
+		Province:        deref(row.Province),
+		ProvinceCode:    deref(row.ProvinceCode),
+		City:            deref(row.City),
+		CityCode:        deref(row.CityCode),
+		District:        deref(row.District),
+		DistrictCode:    deref(row.DistrictCode),
+		PrimaryColor:    row.PrimaryColor,
+		EnmassePercent:  row.EnmassePercent,
+		ArtistPercent:   row.ArtistPercent,
+		UsesOpenCall:    row.UsesOpenCall,
+		Phase:           currentPhase(row.PhaseSteps, row.Phase, time.Now()),
 		PhaseSteps:      phaseStepViews(row.PhaseSteps),
 		IconPng:         encodeIcon(row.IconPng),
 		HasTradingTerms: strings.TrimSpace(row.TradingTermsKey) != "",
@@ -603,11 +603,14 @@ func updateDetailParams(id uuid.UUID, in *cleanedDetail) store.UpdateEventDetail
 }
 
 func cleanEventIdentity(name, status string) (string, string, error) {
-	name = strings.TrimSpace(name)
-	status = strings.TrimSpace(status)
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		return "", "", errEventName
 	}
+	name, err := cleanPortalText(name, portalEventNameMax, true, "event name is required")
+	if err != nil {
+		return "", "", err
+	}
+	status = strings.TrimSpace(status)
 	switch status {
 	case "planned", "running", "done":
 		return name, status, nil
@@ -636,15 +639,19 @@ func cleanEventDetails(in *EventDetailInput) (*cleanedDetail, error) {
 	if err != nil {
 		return nil, err
 	}
+	place, err := cleanEventPlace(in)
+	if err != nil {
+		return nil, err
+	}
 	return &cleanedDetail{
 		StartsOn:       starts,
 		EndsOn:         ends,
-		Address:        strPtr(strings.TrimSpace(in.Address)),
-		Province:       strPtr(strings.TrimSpace(in.Province)),
+		Address:        place.Address,
+		Province:       place.Province,
 		ProvinceCode:   strPtr(strings.TrimSpace(in.ProvinceCode)),
-		City:           strPtr(strings.TrimSpace(in.City)),
+		City:           place.City,
 		CityCode:       strPtr(strings.TrimSpace(in.CityCode)),
-		District:       strPtr(strings.TrimSpace(in.District)),
+		District:       place.District,
 		DistrictCode:   strPtr(strings.TrimSpace(in.DistrictCode)),
 		PrimaryColor:   color,
 		EnmassePercent: in.EnmassePercent,
@@ -654,6 +661,38 @@ func cleanEventDetails(in *EventDetailInput) (*cleanedDetail, error) {
 		PhaseSteps:     steps,
 		ArtistIDs:      artistIDs,
 		IconPng:        icon,
+	}, nil
+}
+
+type eventPlace struct {
+	Address  *string
+	Province *string
+	City     *string
+	District *string
+}
+
+func cleanEventPlace(in *EventDetailInput) (eventPlace, error) {
+	address, err := cleanPortalText(in.Address, portalAddressMax, false, "")
+	if err != nil {
+		return eventPlace{}, err
+	}
+	province, err := cleanPortalText(in.Province, portalPlaceMax, false, "")
+	if err != nil {
+		return eventPlace{}, err
+	}
+	city, err := cleanPortalText(in.City, portalPlaceMax, false, "")
+	if err != nil {
+		return eventPlace{}, err
+	}
+	district, err := cleanPortalText(in.District, portalPlaceMax, false, "")
+	if err != nil {
+		return eventPlace{}, err
+	}
+	return eventPlace{
+		Address:  strPtr(address),
+		Province: strPtr(province),
+		City:     strPtr(city),
+		District: strPtr(district),
 	}, nil
 }
 

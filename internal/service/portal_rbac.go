@@ -58,9 +58,16 @@ func (s *PortalService) CreateRole(ctx context.Context, actor domain.PortalPrinc
 		return nil, err
 	}
 	slug = strings.ToLower(strings.TrimSpace(slug))
-	name = strings.TrimSpace(name)
-	if slug == "" || name == "" {
+	name, err := cleanPortalText(name, portalRoleNameMax, true, "slug and name are required")
+	if err != nil {
+		return nil, err
+	}
+	if slug == "" {
 		return nil, domain.NewAppError(400, "validation", "slug and name are required")
+	}
+	description, err = cleanPortalText(description, portalDescMax, false, "")
+	if err != nil {
+		return nil, err
 	}
 	return s.insertRole(ctx, actor, reason, slug, name, description, requestID, ip)
 }
@@ -114,14 +121,19 @@ func (s *PortalService) PatchRole(ctx context.Context, actor domain.PortalPrinci
 func nextRoleFields(cur store.Role, name, description *string) (string, *string, error) {
 	nextName := cur.Name
 	if name != nil {
-		nextName = strings.TrimSpace(*name)
-		if nextName == "" {
-			return "", nil, domain.NewAppError(400, "validation", "name is required")
+		clean, err := cleanPortalText(*name, portalRoleNameMax, true, "name is required")
+		if err != nil {
+			return "", nil, err
 		}
+		nextName = clean
 	}
 	nextDesc := cur.Description
 	if description != nil {
-		nextDesc = strPtr(strings.TrimSpace(*description))
+		clean, err := cleanPortalText(*description, portalDescMax, false, "")
+		if err != nil {
+			return "", nil, err
+		}
+		nextDesc = strPtr(clean)
 	}
 	return nextName, nextDesc, nil
 }
@@ -306,10 +318,17 @@ func (s *PortalService) CreatePermission(ctx context.Context, actor domain.Porta
 		return nil, err
 	}
 	slug = strings.TrimSpace(slug)
-	object = strings.TrimSpace(object)
+	object, err := cleanPortalText(object, portalRoleNameMax, true, "slug, object, and action are required")
+	if err != nil {
+		return nil, err
+	}
 	action = strings.ToLower(strings.TrimSpace(action))
-	if slug == "" || object == "" || action == "" {
+	if slug == "" || action == "" {
 		return nil, domain.NewAppError(400, "validation", "slug, object, and action are required")
+	}
+	description, err = cleanPortalText(description, portalDescMax, false, "")
+	if err != nil {
+		return nil, err
 	}
 	if !domain.ValidPermissionAction(action) {
 		return nil, domain.NewAppError(400, "validation", "action must be create, view, update, or delete")
@@ -355,7 +374,11 @@ func (s *PortalService) PatchPermission(ctx context.Context, actor domain.Portal
 	}
 	desc := cur.Description
 	if description != nil {
-		desc = strPtr(strings.TrimSpace(*description))
+		clean, err := cleanPortalText(*description, portalDescMax, false, "")
+		if err != nil {
+			return nil, err
+		}
+		desc = strPtr(clean)
 	}
 	return s.updatePermission(ctx, actor, cur, desc, reason, requestID, ip)
 }

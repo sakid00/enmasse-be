@@ -75,6 +75,12 @@ func TestProfileComplete(t *testing.T) {
 	if !localWA.Complete() {
 		t.Fatalf("08 should normalize as valid whatsapp, missing %v", localWA.Missing())
 	}
+
+	intlWA := localWA
+	intlWA.WhatsApp = "+15551234567"
+	if !intlWA.Complete() {
+		t.Fatalf("international whatsapp should count as complete, missing %v", intlWA.Missing())
+	}
 }
 
 func TestVendorFieldsIncompleteAfterSignup(t *testing.T) {

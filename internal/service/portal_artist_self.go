@@ -158,6 +158,11 @@ func (s *PortalService) PatchArtistSelfProfile(ctx context.Context, actor domain
 	if err != nil {
 		return nil, err
 	}
+	if artistSelfHasPersonal(in) {
+		if err := requireArtistSelfProfile(next); err != nil {
+			return nil, err
+		}
+	}
 	tx, q, err := s.begin(ctx, "portal artist profile")
 	if err != nil {
 		return nil, err
@@ -428,7 +433,11 @@ func (s *PortalService) saveBanking(ctx context.Context, actor domain.PortalPrin
 	if s.crypt == nil {
 		return nil, domain.ErrUnavailable
 	}
-	params, err := s.encryptBanking(artistID, in)
+	clean, err := cleanBankingInput(in)
+	if err != nil {
+		return nil, err
+	}
+	params, err := s.encryptBanking(artistID, clean)
 	if err != nil {
 		return nil, err
 	}
@@ -453,6 +462,59 @@ func (s *PortalService) saveBanking(ctx context.Context, actor domain.PortalPrin
 		return nil, err
 	}
 	return s.bankingForArtist(ctx, artistID)
+}
+
+func cleanBankingInput(in ArtistBankingInput) (ArtistBankingInput, error) {
+	bankName, err := cleanPortalText(in.BankName, portalBankMax, true, "bankName is required")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	currency, err := cleanPortalText(in.Currency, portalCurrencyMax, true, "currency is required")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	bankAddress, err := cleanPortalText(in.BankAddress, portalAddressMax, true, "bankAddress is required")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	holder, err := cleanPortalText(in.AccountHolder, portalNameMax, true, "accountHolder is required")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	number, err := cleanPortalText(in.AccountNumber, portalAccountMax, true, "accountNumber is required")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	in.BankName = bankName
+	in.Currency = currency
+	in.BankAddress = bankAddress
+	in.AccountHolder = holder
+	in.AccountNumber = number
+	return cleanBankingOptional(in)
+}
+
+func cleanBankingOptional(in ArtistBankingInput) (ArtistBankingInput, error) {
+	swift, err := cleanPortalText(in.SwiftCode, portalSwiftMax, false, "")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	iban, err := cleanPortalText(in.IBAN, portalIBANMax, false, "")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	routing, err := cleanPortalText(in.RoutingNumber, portalSwiftMax, false, "")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	branch, err := cleanPortalText(in.BranchCode, portalSwiftMax, false, "")
+	if err != nil {
+		return ArtistBankingInput{}, err
+	}
+	in.SwiftCode = swift
+	in.IBAN = iban
+	in.RoutingNumber = routing
+	in.BranchCode = branch
+	return in, nil
 }
 
 func (s *PortalService) encryptBanking(artistID uuid.UUID, in ArtistBankingInput) (store.UpdateArtistPayoutParams, error) {
@@ -668,7 +730,155 @@ func applyArtistSelfPatch(cur store.Artist, in PatchArtistSelfInput) (store.Upda
 	if err := assignPassportNumber(&next.PassportNumber, in.PassportNumber); err != nil {
 		return store.UpdateArtistOnboardingProfileParams{}, err
 	}
+	if err := cleanArtistProfileText(&next); err != nil {
+		return store.UpdateArtistOnboardingProfileParams{}, err
+	}
 	return next, nil
+}
+
+func cleanArtistProfileText(next *store.UpdateArtistOnboardingProfileParams) error {
+	first, err := cleanPortalText(next.FirstName, portalNameMax, false, "")
+	if err != nil {
+		return err
+	}
+	last, err := cleanPortalText(next.LastName, portalNameMax, false, "")
+	if err != nil {
+		return err
+	}
+	artistName, err := cleanPortalText(next.ArtistName, portalNameMax, false, "")
+	if err != nil {
+		return err
+	}
+	next.FirstName = first
+	next.LastName = last
+	next.ArtistName = artistName
+	return cleanArtistOptionalText(next)
+}
+
+func cleanArtistOptionalText(next *store.UpdateArtistOnboardingProfileParams) error {
+	bio, err := cleanOptionalPtr(next.Bio, portalBioMax)
+	if err != nil {
+		return err
+	}
+	nationality, err := cleanOptionalPtr(next.Nationality, portalPlaceMax)
+	if err != nil {
+		return err
+	}
+	address, err := cleanOptionalPtr(next.Address, portalAddressMax)
+	if err != nil {
+		return err
+	}
+	next.Bio = bio
+	next.Nationality = nationality
+	next.Address = address
+	return cleanArtistPlaceAndMarketing(next)
+}
+
+func cleanArtistPlaceAndMarketing(next *store.UpdateArtistOnboardingProfileParams) error {
+	province, err := cleanOptionalPtr(next.Province, portalPlaceMax)
+	if err != nil {
+		return err
+	}
+	city, err := cleanOptionalPtr(next.City, portalPlaceMax)
+	if err != nil {
+		return err
+	}
+	district, err := cleanOptionalPtr(next.District, portalPlaceMax)
+	if err != nil {
+		return err
+	}
+	next.Province = province
+	next.City = city
+	next.District = district
+	return cleanArtistMarketingText(next)
+}
+
+func cleanArtistMarketingText(next *store.UpdateArtistOnboardingProfileParams) error {
+	instagram, err := cleanOptionalPtr(next.InstagramHandle, portalHandleMax)
+	if err != nil {
+		return err
+	}
+	twitter, err := cleanOptionalPtr(next.TwitterHandle, portalHandleMax)
+	if err != nil {
+		return err
+	}
+	website, err := cleanOptionalPtr(next.WebsiteUrl, portalWebsiteMax)
+	if err != nil {
+		return err
+	}
+	next.InstagramHandle = instagram
+	next.TwitterHandle = twitter
+	next.WebsiteUrl = website
+	return nil
+}
+
+func requireArtistSelfProfile(next store.UpdateArtistOnboardingProfileParams) error {
+	if err := requireArtistSelfNames(next); err != nil {
+		return err
+	}
+	return requireArtistSelfPlace(next)
+}
+
+func requireArtistSelfNames(next store.UpdateArtistOnboardingProfileParams) error {
+	if _, err := cleanPortalText(next.FirstName, portalNameMax, true, "firstName is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(next.LastName, portalNameMax, true, "lastName is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(next.ArtistName, portalNameMax, true, "artistName is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(deref(next.Bio), portalBioMax, true, "bio is required"); err != nil {
+		return err
+	}
+	_, err := cleanPortalText(deref(next.Nationality), portalPlaceMax, true, "nationality is required")
+	return err
+}
+
+func requireArtistSelfPlace(next store.UpdateArtistOnboardingProfileParams) error {
+	if _, err := cleanPortalText(deref(next.Address), portalAddressMax, true, "address is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(deref(next.Province), portalPlaceMax, true, "province is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(deref(next.City), portalPlaceMax, true, "city is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(deref(next.District), portalPlaceMax, true, "district is required"); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(deref(next.Whatsapp), portalWhatsAppMax, true, "whatsapp is required"); err != nil {
+		return err
+	}
+	if artistimage.NeedsPassport(deref(next.Nationality)) {
+		_, err := cleanPortalText(deref(next.PassportNumber), 32, true, "passportNumber is required")
+		return err
+	}
+	return nil
+}
+
+func artistSelfHasPersonal(in PatchArtistSelfInput) bool {
+	fields := []*string{
+		in.FirstName,
+		in.LastName,
+		in.ArtistName,
+		in.Bio,
+		in.Nationality,
+		in.Address,
+		in.Province,
+		in.City,
+		in.District,
+		in.WhatsApp,
+		in.PassportNumber,
+	}
+	for _, field := range fields {
+		if field != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func assignPassportNumber(dst **string, src *string) error {
@@ -692,7 +902,7 @@ func assignWhatsApp(dst **string, src *string) error {
 		*dst = nil
 		return nil
 	}
-	norm, err := domain.NormalizeWhatsApp(raw)
+	norm, err := domain.NormalizeArtistWhatsApp(raw)
 	if err != nil {
 		return err
 	}
@@ -807,26 +1017,54 @@ func stockItemView(row store.EventStockItem) StockItemView {
 }
 
 func cleanStockItem(in StockItemInput) (StockItemInput, error) {
-	in.Category = strings.TrimSpace(in.Category)
-	in.SubCategory = strings.TrimSpace(in.SubCategory)
-	in.ItemName = strings.TrimSpace(in.ItemName)
-	in.Variant = strings.TrimSpace(in.Variant)
-	in.SKU = strings.TrimSpace(in.SKU)
-	in.Description = strings.TrimSpace(in.Description)
-	if in.ItemName == "" {
+	clean, err := cleanStockText(in)
+	if err != nil {
+		return StockItemInput{}, err
+	}
+	if clean.ItemName == "" {
 		return StockItemInput{}, errStockName
 	}
-	if in.Description == "" {
+	if clean.Description == "" {
 		return StockItemInput{}, errStockDescription
 	}
-	if len([]rune(in.Description)) > stockDescriptionMax {
+	if len([]rune(clean.Description)) > stockDescriptionMax {
 		return StockItemInput{}, errStockDescriptionLong
 	}
-	if in.Quantity < 1 {
+	if clean.Quantity < 1 {
 		return StockItemInput{}, errStockQuantity
 	}
-	if in.Price <= 0 {
+	if clean.Price <= 0 {
 		return StockItemInput{}, errStockPrice
 	}
+	return clean, nil
+}
+
+func cleanStockText(in StockItemInput) (StockItemInput, error) {
+	category, err := cleanPortalText(in.Category, portalStockNameMax, true, "category is required")
+	if err != nil {
+		return StockItemInput{}, err
+	}
+	sub, err := cleanPortalText(in.SubCategory, portalStockNameMax, true, "subCategory is required")
+	if err != nil {
+		return StockItemInput{}, err
+	}
+	name, err := cleanPortalText(in.ItemName, portalStockNameMax, false, "")
+	if err != nil {
+		return StockItemInput{}, err
+	}
+	variant, err := cleanPortalText(in.Variant, portalStockNameMax, false, "")
+	if err != nil {
+		return StockItemInput{}, err
+	}
+	desc := strings.TrimSpace(in.Description)
+	if hasControl(desc) {
+		return StockItemInput{}, errField("invalid characters")
+	}
+	in.Category = category
+	in.SubCategory = sub
+	in.ItemName = name
+	in.Variant = variant
+	in.SKU = strings.TrimSpace(in.SKU)
+	in.Description = desc
 	return in, nil
 }

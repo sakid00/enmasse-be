@@ -201,8 +201,8 @@ func (s *PortalService) ForgotPassword(ctx context.Context, rawEmail string) err
 }
 
 func (s *PortalService) ResetPassword(ctx context.Context, rawEmail, code, password string) error {
-	if len(password) < portalPasswordMin {
-		return domain.ErrWeakPortalPassword
+	if err := checkPortalPassword(password); err != nil {
+		return err
 	}
 	if !domain.LooksLikeEmail(rawEmail) {
 		return domain.ErrInvalidOTP
@@ -339,8 +339,8 @@ func (s *PortalService) userEmailStatus(ctx context.Context, user store.User) (*
 }
 
 func (s *PortalService) SetPassword(ctx context.Context, rawEmail, code, password string) error {
-	if len(password) < portalPasswordMin {
-		return domain.ErrWeakPortalPassword
+	if err := checkPortalPassword(password); err != nil {
+		return err
 	}
 	if err := s.requireAuthDB(); err != nil {
 		return err

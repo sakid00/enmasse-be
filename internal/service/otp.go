@@ -283,6 +283,9 @@ func (s *AuthService) consumeOTP(ctx context.Context, email, purpose, code strin
 	if code == "" {
 		return domain.ErrOTPRequired
 	}
+	if !validOTPCode(code) {
+		return domain.ErrInvalidOTP
+	}
 	row, err := s.db.Queries.GetLatestEmailOTP(ctx, store.GetLatestEmailOTPParams{
 		EmailCanonical: email,
 		Purpose:        purpose,

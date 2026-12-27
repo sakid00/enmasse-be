@@ -41,7 +41,7 @@ func (f ArtistOnboardingFields) personalComplete() bool {
 		f.Province,
 		f.City,
 		f.District,
-	) && ValidWhatsApp(f.WhatsApp) && filled(f.PhotoURL) && f.passportComplete()
+	) && ValidArtistWhatsApp(f.WhatsApp) && filled(f.PhotoURL) && f.passportComplete()
 }
 
 func (f ArtistOnboardingFields) passportComplete() bool {
