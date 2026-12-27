@@ -71,6 +71,12 @@ func TestPortalSetPasswordNeedsNumberAndSpecial(t *testing.T) {
 	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1!"); err != domain.ErrUnavailable {
 		t.Fatalf("valid password should reach the store check, got %v", err)
 	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1."); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("disallowed special: %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1!."); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("mixed specials: %v", err)
+	}
 }
 
 func TestClassifyPortalEmail(t *testing.T) {

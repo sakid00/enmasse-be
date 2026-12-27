@@ -9,26 +9,27 @@ import (
 )
 
 const (
-	portalPasswordMin  = 8
-	portalPasswordMax  = 72
-	portalEmailMax     = 254
-	portalNameMax      = 100
-	portalAddressMax   = 300
-	portalPlaceMax     = 100
-	portalBioMax       = 5000
-	portalReasonMax    = 500
-	portalEventNameMax = 120
-	portalRoleNameMax  = 100
-	portalDescMax      = 2000
-	portalBankMax      = 120
-	portalAccountMax   = 40
-	portalHandleMax    = 64
-	portalWebsiteMax   = 300
-	portalStockNameMax = 120
-	portalWhatsAppMax  = 20
-	portalSwiftMax     = 20
-	portalIBANMax      = 40
-	portalCurrencyMax  = 10
+	portalPasswordMin      = 8
+	portalPasswordMax      = 72
+	portalPasswordSpecials = "!@#$%^&*()-_=+[]{}"
+	portalEmailMax         = 254
+	portalNameMax          = 100
+	portalAddressMax       = 300
+	portalPlaceMax         = 100
+	portalBioMax           = 5000
+	portalReasonMax        = 500
+	portalEventNameMax     = 120
+	portalRoleNameMax      = 100
+	portalDescMax          = 2000
+	portalBankMax          = 120
+	portalAccountMax       = 40
+	portalHandleMax        = 64
+	portalWebsiteMax       = 300
+	portalStockNameMax     = 120
+	portalWhatsAppMax      = 20
+	portalSwiftMax         = 20
+	portalIBANMax          = 40
+	portalCurrencyMax      = 10
 )
 
 func errField(msg string) error {
@@ -84,7 +85,7 @@ func portalPasswordLengthOK(password string) bool {
 }
 
 func portalPasswordClassOK(password string) bool {
-	return passwordHasDigit(password) && passwordHasSpecial(password)
+	return passwordHasDigit(password) && passwordHasSpecial(password) && passwordCharsOK(password)
 }
 
 func passwordHasDigit(password string) bool {
@@ -98,11 +99,25 @@ func passwordHasDigit(password string) bool {
 
 func passwordHasSpecial(password string) bool {
 	for i := 0; i < len(password); i++ {
-		if !asciiLetterOrDigit(password[i]) {
+		if passwordSpecial(password[i]) {
 			return true
 		}
 	}
 	return false
+}
+
+func passwordCharsOK(password string) bool {
+	for i := 0; i < len(password); i++ {
+		c := password[i]
+		if !asciiLetterOrDigit(c) && !passwordSpecial(c) {
+			return false
+		}
+	}
+	return true
+}
+
+func passwordSpecial(c byte) bool {
+	return strings.ContainsRune(portalPasswordSpecials, rune(c))
 }
 
 func asciiLetterOrDigit(c byte) bool {
