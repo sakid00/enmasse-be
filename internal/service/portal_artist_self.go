@@ -69,9 +69,10 @@ type ArtistBankingView struct {
 }
 
 type ArtistEventView struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Status       string `json:"status"`
+	PrimaryColor string `json:"primaryColor"`
 }
 
 type StockItemView struct {
@@ -205,7 +206,12 @@ func (s *PortalService) ArtistEvents(ctx context.Context, actor domain.PortalPri
 		if row.Status != "planned" && row.Status != "running" {
 			continue
 		}
-		out = append(out, ArtistEventView{ID: row.EventListID.String(), Name: row.Name, Status: row.Status})
+		out = append(out, ArtistEventView{
+			ID:           row.EventListID.String(),
+			Name:         row.Name,
+			Status:       row.Status,
+			PrimaryColor: row.PrimaryColor,
+		})
 	}
 	return out, nil
 }

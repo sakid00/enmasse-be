@@ -36,9 +36,11 @@ WHERE event_list_id = $1 AND NOT deleted;
 SELECT
     ea.*,
     el.name,
-    el.status
+    el.status,
+    COALESCE(d.primary_color, '') AS primary_color
 FROM event_artists ea
 JOIN event_list el ON el.id = ea.event_list_id AND NOT el.deleted
+LEFT JOIN event_details d ON d.event_list_id = el.id AND NOT d.deleted
 WHERE ea.artist_id = $1 AND NOT ea.deleted
 ORDER BY el.name ASC;
 

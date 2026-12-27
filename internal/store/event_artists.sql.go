@@ -174,25 +174,28 @@ const listLiveEventArtistsByArtist = `-- name: ListLiveEventArtistsByArtist :man
 SELECT
     ea.id, ea.event_list_id, ea.artist_id, ea.source, ea.open_call_id, ea.confirmed_at, ea.deleted, ea.created_at, ea.updated_at,
     el.name,
-    el.status
+    el.status,
+    COALESCE(d.primary_color, '') AS primary_color
 FROM event_artists ea
 JOIN event_list el ON el.id = ea.event_list_id AND NOT el.deleted
+LEFT JOIN event_details d ON d.event_list_id = el.id AND NOT d.deleted
 WHERE ea.artist_id = $1 AND NOT ea.deleted
 ORDER BY el.name ASC
 `
 
 type ListLiveEventArtistsByArtistRow struct {
-	ID          uuid.UUID  `json:"id"`
-	EventListID uuid.UUID  `json:"event_list_id"`
-	ArtistID    uuid.UUID  `json:"artist_id"`
-	Source      string     `json:"source"`
-	OpenCallID  *uuid.UUID `json:"open_call_id"`
-	ConfirmedAt time.Time  `json:"confirmed_at"`
-	Deleted     bool       `json:"deleted"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Name        string     `json:"name"`
-	Status      string     `json:"status"`
+	ID           uuid.UUID  `json:"id"`
+	EventListID  uuid.UUID  `json:"event_list_id"`
+	ArtistID     uuid.UUID  `json:"artist_id"`
+	Source       string     `json:"source"`
+	OpenCallID   *uuid.UUID `json:"open_call_id"`
+	ConfirmedAt  time.Time  `json:"confirmed_at"`
+	Deleted      bool       `json:"deleted"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	Name         string     `json:"name"`
+	Status       string     `json:"status"`
+	PrimaryColor string     `json:"primary_color"`
 }
 
 func (q *Queries) ListLiveEventArtistsByArtist(ctx context.Context, artistID uuid.UUID) ([]ListLiveEventArtistsByArtistRow, error) {
@@ -216,6 +219,7 @@ func (q *Queries) ListLiveEventArtistsByArtist(ctx context.Context, artistID uui
 			&i.UpdatedAt,
 			&i.Name,
 			&i.Status,
+			&i.PrimaryColor,
 		); err != nil {
 			return nil, err
 		}
