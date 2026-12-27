@@ -287,6 +287,7 @@ SELECT
     a.artist_name,
     a.city,
     a.nationality,
+    a.photo_url,
     u.email
 FROM artists a
 JOIN users u ON u.id = a.user_id
@@ -300,6 +301,7 @@ type ListArtistsByIDsRow struct {
 	ArtistName  string    `json:"artist_name"`
 	City        *string   `json:"city"`
 	Nationality *string   `json:"nationality"`
+	PhotoUrl    *string   `json:"photo_url"`
 	Email       string    `json:"email"`
 }
 
@@ -319,6 +321,7 @@ func (q *Queries) ListArtistsByIDs(ctx context.Context, ids []uuid.UUID) ([]List
 			&i.ArtistName,
 			&i.City,
 			&i.Nationality,
+			&i.PhotoUrl,
 			&i.Email,
 		); err != nil {
 			return nil, err

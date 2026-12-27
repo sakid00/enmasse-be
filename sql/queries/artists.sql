@@ -53,6 +53,7 @@ SELECT
     a.artist_name,
     a.city,
     a.nationality,
+    a.photo_url,
     u.email
 FROM artists a
 JOIN users u ON u.id = a.user_id

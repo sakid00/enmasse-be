@@ -60,6 +60,32 @@ func (h *PortalEventsHandler) RegisteredArtists(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, item)
 }
 
+func (h *PortalEventsHandler) RegisteredArtistPhoto(w http.ResponseWriter, r *http.Request) {
+	id, artistID, err := h.eventChild(w, r, "artistId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.EventRegisteredArtistPhoto(r.Context(), id, artistID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePhoto(w, file.ContentType, file.Body)
+}
+
+func (h *PortalEventsHandler) OpenCallApplication(w http.ResponseWriter, r *http.Request) {
+	id, applicationID, err := h.eventChild(w, r, "applicationId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.EventOpenCallApplication(r.Context(), id, applicationID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePDF(w, file.Body)
+}
+
 func (h *PortalEventsHandler) Artists(w http.ResponseWriter, r *http.Request) {
 	if h.svc == nil {
 		writeError(w, domain.ErrUnavailable)
@@ -174,6 +200,24 @@ func (h *PortalEventsHandler) PutTradingTerms(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) eventChild(w http.ResponseWriter, r *http.Request, child string) (uuid.UUID, uuid.UUID, error) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return uuid.Nil, uuid.Nil, domain.ErrUnavailable
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return uuid.Nil, uuid.Nil, err
+	}
+	childID, err := pathUUID(r, child)
+	if err != nil {
+		writeError(w, err)
+		return uuid.Nil, uuid.Nil, err
+	}
+	return id, childID, nil
 }
 
 func (h *PortalEventsHandler) eventPage(w http.ResponseWriter, r *http.Request) (uuid.UUID, *service.Page, error) {

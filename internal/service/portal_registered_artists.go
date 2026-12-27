@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -22,6 +23,7 @@ type RegisteredArtistView struct {
 	ArtistName  string `json:"artistName"`
 	City        string `json:"city"`
 	Nationality string `json:"nationality"`
+	HasPhoto    bool   `json:"hasPhoto"`
 }
 
 type RegisteredArtistListView struct {
@@ -105,7 +107,12 @@ func orderRegistered(ids []uuid.UUID, rows []store.ListArtistsByIDsRow) []Regist
 			ArtistName:  row.ArtistName,
 			City:        deref(row.City),
 			Nationality: deref(row.Nationality),
+			HasPhoto:    artistHasPhoto(row.PhotoUrl),
 		})
 	}
 	return out
+}
+
+func artistHasPhoto(photoURL *string) bool {
+	return strings.TrimSpace(deref(photoURL)) != ""
 }

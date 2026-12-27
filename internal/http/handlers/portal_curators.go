@@ -162,6 +162,55 @@ func (h *PortalCuratorsHandler) ReplaceForEvent(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, itemList[service.CuratorView]{Items: items})
 }
 
+func (h *PortalCuratorsHandler) CandidatePhoto(w http.ResponseWriter, r *http.Request) {
+	actor, eventID, artistID, err := h.curationChild(w, r, "artistId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.CurationArtistPhoto(r.Context(), actor, eventID, artistID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePhoto(w, file.ContentType, file.Body)
+}
+
+func (h *PortalCuratorsHandler) CandidateApplication(w http.ResponseWriter, r *http.Request) {
+	actor, eventID, applicationID, err := h.curationChild(w, r, "applicationId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.CurationApplicationPDF(r.Context(), actor, eventID, applicationID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePDF(w, file.Body)
+}
+
+func (h *PortalCuratorsHandler) curationChild(w http.ResponseWriter, r *http.Request, child string) (domain.PortalPrincipal, uuid.UUID, uuid.UUID, error) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, domain.ErrUnavailable
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	childID, err := pathUUID(r, child)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	return actor, id, childID, nil
+}
+
 func (h *PortalCuratorsHandler) Board(w http.ResponseWriter, r *http.Request) {
 	actor, err := portalActor(r)
 	if err != nil {
