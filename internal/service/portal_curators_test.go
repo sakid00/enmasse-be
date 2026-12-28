@@ -49,4 +49,3 @@ func TestCuratorInsertExternalInvite(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
-

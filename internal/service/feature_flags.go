@@ -20,6 +20,8 @@ const (
 	PortalVersionHeader = "X-Portal-Version"
 	// FeatureVendor gates the portal Vendors tab and /v1/portal/vendors routes.
 	FeatureVendor = "VENDOR"
+	// FeatureWarehouse gates warehouse products and consignment for staff and artists.
+	FeatureWarehouse = "WAREHOUSE"
 )
 
 type featureFlag struct {

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/sakid00/enmasse-be/internal/jicaf"
+	"github.com/sakid00/enmasse-be/internal/mail"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
@@ -26,6 +27,10 @@ type curatorInviteMail struct {
 	lastName          string
 	portalURL         string
 	selectionDeadline string
+}
+
+func (m *recordingMailer) SendConsignmentConsent(context.Context, string, mail.ConsentEmail) error {
+	return m.err
 }
 
 func (m *recordingMailer) SendClaim(context.Context, string, string) error {

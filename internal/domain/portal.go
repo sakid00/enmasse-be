@@ -41,6 +41,14 @@ const (
 	PermCurationVotesView   = "curation_votes.view"
 	PermCurationVotesCreate = "curation_votes.create"
 	PermCurationVotesUpdate = "curation_votes.update"
+
+	PermWarehouseView   = "warehouse.view"
+	PermWarehouseCreate = "warehouse.create"
+	PermWarehouseUpdate = "warehouse.update"
+	PermWarehouseDelete = "warehouse.delete"
+
+	PermConsignmentFinanceView   = "consignment_finance.view"
+	PermConsignmentFinanceUpdate = "consignment_finance.update"
 )
 
 func ValidPermissionAction(action string) bool {

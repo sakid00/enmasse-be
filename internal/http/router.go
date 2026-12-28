@@ -16,6 +16,8 @@ import (
 // portalFeaturePrefixes gates every route under the prefix. A new feature adds one line.
 var portalFeaturePrefixes = []mw.FeaturePrefix{
 	{Prefix: "/vendors", Key: service.FeatureVendor},
+	{Prefix: "/warehouse", Key: service.FeatureWarehouse},
+	{Prefix: "/artist/consignment", Key: service.FeatureWarehouse},
 }
 
 type RouterOptions struct {
@@ -184,6 +186,8 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.With(mw.RequirePermission(domain.PermVendorsView)).Get("/vendors/{id}", portalVendors.Get)
 					r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/publish", portalVendors.Publish)
 					r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/withdraw", portalVendors.Withdraw)
+
+					mountWarehouse(r, handlers.NewPortalWarehouseHandler(portalSvc))
 
 					r.With(mw.RequireArtist).Get("/artist/profile", portalArtistSelf.Profile)
 					r.With(mw.RequireArtist).Patch("/artist/profile", portalArtistSelf.PatchProfile)
