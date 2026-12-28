@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/sakid00/enmasse-be/internal/domain"
@@ -16,6 +17,12 @@ func TestRequireReason(t *testing.T) {
 	}
 	if err := service.RequireReason("correct city"); err != nil {
 		t.Fatalf("got %v", err)
+	}
+	if err := service.RequireReason(strings.Repeat("a", 501)); err == nil {
+		t.Fatal("long reason must fail")
+	}
+	if err := service.RequireReason("bad\nreason"); err == nil {
+		t.Fatal("control characters must fail")
 	}
 }
 
@@ -33,7 +40,7 @@ func TestWriteMutationActivityRequiresReason(t *testing.T) {
 
 func TestStripSecretJSON(t *testing.T) {
 	t.Parallel()
-	in := json.RawMessage(`{"city":"Jakarta","passwordHash":"x","password_hash":"y","nested":{"passwordCipher":"z","ok":1}}`)
+	in := json.RawMessage(`{"city":"Jakarta","passwordHash":"x","password_hash":"y","accountNumber":"123","passportNumber":"JT1","photoUrl":"https://media.example/a.jpg","nested":{"passwordCipher":"z","ok":1}}`)
 	got := service.StripSecretJSON(in)
 	var m map[string]any
 	if err := json.Unmarshal(got, &m); err != nil {
@@ -48,6 +55,15 @@ func TestStripSecretJSON(t *testing.T) {
 	nested, _ := m["nested"].(map[string]any)
 	if _, ok := nested["passwordCipher"]; ok {
 		t.Fatal("nested passwordCipher must be stripped")
+	}
+	if _, ok := m["accountNumber"]; ok {
+		t.Fatal("accountNumber must be stripped")
+	}
+	if _, ok := m["passportNumber"]; ok {
+		t.Fatal("passportNumber must be stripped")
+	}
+	if _, ok := m["photoUrl"]; ok {
+		t.Fatal("photoUrl must be stripped")
 	}
 	if m["city"] != "Jakarta" {
 		t.Fatalf("city: %v", m["city"])

@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,9 +46,36 @@ func TestPortalLoginNeedsStore(t *testing.T) {
 func TestPortalSetPasswordMinLength(t *testing.T) {
 	t.Parallel()
 	svc := testPortal(t)
-	err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "shortpassword1")
+	err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "short1!")
 	if err != domain.ErrWeakPortalPassword {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalSetPasswordNeedsNumberAndSpecial(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password"); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("letters: %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1"); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("no special: %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password!"); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("no number: %v", err)
+	}
+	long := strings.Repeat("a", 71) + "1!"
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", long); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("too long: %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1!"); err != domain.ErrUnavailable {
+		t.Fatalf("valid password should reach the store check, got %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1."); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("disallowed special: %v", err)
+	}
+	if err := svc.SetPassword(context.Background(), "ada@enmasse.id", "123456", "password1!."); err != domain.ErrWeakPortalPassword {
+		t.Fatalf("mixed specials: %v", err)
 	}
 }
 
@@ -111,7 +139,7 @@ func TestPortalForgotPasswordNeedsStore(t *testing.T) {
 func TestPortalResetPasswordMinLength(t *testing.T) {
 	t.Parallel()
 	svc := testPortal(t)
-	err := svc.ResetPassword(context.Background(), "ada@enmasse.id", "123456", "shortpassword1")
+	err := svc.ResetPassword(context.Background(), "ada@enmasse.id", "123456", "short1!")
 	if err != domain.ErrWeakPortalPassword {
 		t.Fatalf("got %v", err)
 	}
@@ -120,7 +148,7 @@ func TestPortalResetPasswordMinLength(t *testing.T) {
 func TestPortalResetPasswordInvalidEmail(t *testing.T) {
 	t.Parallel()
 	svc := testPortal(t)
-	err := svc.ResetPassword(context.Background(), "not-an-email", "123456", "password15chars")
+	err := svc.ResetPassword(context.Background(), "not-an-email", "123456", "password1!")
 	if err != domain.ErrInvalidOTP {
 		t.Fatalf("got %v", err)
 	}
@@ -131,6 +159,80 @@ func TestPortalResendOTPRejectsSignup(t *testing.T) {
 	svc := testPortal(t)
 	_, err := svc.ResendOTP(context.Background(), "ada@enmasse.id", domain.OTPSignup)
 	if err != domain.ErrOTPPurpose {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPortalResendOTPRejectsSignedInPurposes(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	for _, purpose := range []string{domain.OTPPasswordChange, domain.OTPBanking} {
+		_, err := svc.ResendOTP(context.Background(), "ada@enmasse.id", purpose)
+		if err != domain.ErrOTPPurpose {
+			t.Fatalf("%s: got %v", purpose, err)
+		}
+	}
+}
+
+func TestSendPortalOTPRejectsPublicPurpose(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPReset)
+	if err != domain.ErrOTPPurpose {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSendPortalOTPBankingRequiresArtist(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPBanking)
+	if err != domain.ErrForbidden {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSendPortalOTPNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.SendPortalOTP(context.Background(), domain.PortalPrincipal{}, domain.OTPPasswordChange)
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestStartPasswordChangeMinLength(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.StartPasswordChange(context.Background(), domain.PortalPrincipal{}, "current-password", "short1!")
+	if err != domain.ErrWeakPortalPassword {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestStartPasswordChangeNeedsStore(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.StartPasswordChange(context.Background(), domain.PortalPrincipal{}, "current-password", "password1!")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestChangePasswordRequiresOTP(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	err := svc.ChangePassword(context.Background(), domain.PortalPrincipal{}, "current-password", "password1!", "")
+	if err != domain.ErrUnavailable {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPutArtistBankingRequiresOTP(t *testing.T) {
+	t.Parallel()
+	svc := testPortal(t)
+	_, err := svc.PutArtistBanking(context.Background(), domain.PortalPrincipal{}, service.ArtistBankingInput{}, "", "")
+	if err != domain.ErrOTPRequired {
 		t.Fatalf("got %v", err)
 	}
 }

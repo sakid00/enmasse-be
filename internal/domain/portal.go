@@ -7,6 +7,7 @@ const (
 	RoleGodAdmin    = "god_admin"
 	RoleAdmin       = "admin"
 	RoleCurator     = "curator"
+	RoleArtist      = "artist"
 
 	PermUsersView           = "users.view"
 	PermUsersCreate         = "users.create"
@@ -40,6 +41,14 @@ const (
 	PermCurationVotesView   = "curation_votes.view"
 	PermCurationVotesCreate = "curation_votes.create"
 	PermCurationVotesUpdate = "curation_votes.update"
+
+	PermWarehouseView   = "warehouse.view"
+	PermWarehouseCreate = "warehouse.create"
+	PermWarehouseUpdate = "warehouse.update"
+	PermWarehouseDelete = "warehouse.delete"
+
+	PermConsignmentFinanceView   = "consignment_finance.view"
+	PermConsignmentFinanceUpdate = "consignment_finance.update"
 )
 
 func ValidPermissionAction(action string) bool {
@@ -67,6 +76,7 @@ type PortalPrincipal struct {
 	UserID         uuid.UUID
 	UserInternalID uuid.UUID
 	CuratorID      uuid.UUID
+	ArtistID       uuid.UUID
 	Roles          []string
 	Permissions    []string
 	Bypass         bool

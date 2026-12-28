@@ -31,7 +31,10 @@ func writeError(w http.ResponseWriter, err error) {
 	})
 }
 
+const jsonBodyMax = 1 << 20
+
 func decode(r *http.Request, v any) error {
 	defer r.Body.Close()
+	r.Body = http.MaxBytesReader(nil, r.Body, jsonBodyMax)
 	return json.NewDecoder(r.Body).Decode(v)
 }

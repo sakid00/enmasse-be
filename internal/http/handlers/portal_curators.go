@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -161,6 +162,55 @@ func (h *PortalCuratorsHandler) ReplaceForEvent(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, itemList[service.CuratorView]{Items: items})
 }
 
+func (h *PortalCuratorsHandler) CandidatePhoto(w http.ResponseWriter, r *http.Request) {
+	actor, eventID, artistID, err := h.curationChild(w, r, "artistId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.CurationArtistPhoto(r.Context(), actor, eventID, artistID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePhoto(w, file.ContentType, file.Body)
+}
+
+func (h *PortalCuratorsHandler) CandidateApplication(w http.ResponseWriter, r *http.Request) {
+	actor, eventID, applicationID, err := h.curationChild(w, r, "applicationId")
+	if err != nil {
+		return
+	}
+	file, err := h.svc.CurationApplicationPDF(r.Context(), actor, eventID, applicationID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writePDF(w, file.Body)
+}
+
+func (h *PortalCuratorsHandler) curationChild(w http.ResponseWriter, r *http.Request, child string) (domain.PortalPrincipal, uuid.UUID, uuid.UUID, error) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, domain.ErrUnavailable
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	childID, err := pathUUID(r, child)
+	if err != nil {
+		writeError(w, err)
+		return domain.PortalPrincipal{}, uuid.Nil, uuid.Nil, err
+	}
+	return actor, id, childID, nil
+}
+
 func (h *PortalCuratorsHandler) Board(w http.ResponseWriter, r *http.Request) {
 	actor, err := portalActor(r)
 	if err != nil {
@@ -245,6 +295,36 @@ func (h *PortalCuratorsHandler) Shortlist(w http.ResponseWriter, r *http.Request
 }
 
 func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) {
+	h.confirmVotes(w, r, (*service.PortalService).ConfirmShortlist)
+}
+
+func (h *PortalCuratorsHandler) OnboardingShortlist(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		writeError(w, domain.ErrUnavailable)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	items, err := h.svc.VotedOnboardingArtists(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemList[service.ShortlistArtist]{Items: items})
+}
+
+func (h *PortalCuratorsHandler) ConfirmOnboarding(w http.ResponseWriter, r *http.Request) {
+	h.confirmVotes(w, r, (*service.PortalService).ConfirmOnboarding)
+}
+
+func (h *PortalCuratorsHandler) confirmVotes(
+	w http.ResponseWriter,
+	r *http.Request,
+	save func(*service.PortalService, context.Context, domain.PortalPrincipal, uuid.UUID, []uuid.UUID, string, string, string) error,
+) {
 	actor, err := portalActor(r)
 	if err != nil {
 		writeError(w, err)
@@ -273,7 +353,7 @@ func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	reqID, ip := reqMeta(r)
-	if err := h.svc.ConfirmShortlist(r.Context(), actor, id, ids, body.Reason, reqID, ip); err != nil {
+	if err := save(h.svc, r.Context(), actor, id, ids, body.Reason, reqID, ip); err != nil {
 		writeError(w, err)
 		return
 	}

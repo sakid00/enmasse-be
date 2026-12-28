@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -14,27 +12,58 @@ import (
 )
 
 var secretJSONKeys = map[string]struct{}{
-	"passwordHash":   {},
-	"password_hash":  {},
-	"passwordCipher": {},
-	"password":       {},
-	"codeHash":       {},
-	"code_hash":      {},
-	"tokenHash":      {},
-	"token_hash":     {},
-	"token":          {},
-	"accessToken":    {},
-	"refreshToken":   {},
-	"turnstileToken": {},
-	"otpHash":        {},
-	"otp_hash":       {},
+	"passwordHash":              {},
+	"password_hash":             {},
+	"passwordCipher":            {},
+	"password":                  {},
+	"codeHash":                  {},
+	"code_hash":                 {},
+	"tokenHash":                 {},
+	"token_hash":                {},
+	"token":                     {},
+	"accessToken":               {},
+	"refreshToken":              {},
+	"turnstileToken":            {},
+	"otpHash":                   {},
+	"otp_hash":                  {},
+	"accountNumber":             {},
+	"account_number":            {},
+	"accountHolder":             {},
+	"account_holder":            {},
+	"bankAddress":               {},
+	"bank_address":              {},
+	"swiftCode":                 {},
+	"swift_code":                {},
+	"iban":                      {},
+	"routingNumber":             {},
+	"routing_number":            {},
+	"branchCode":                {},
+	"branch_code":               {},
+	"accountNumberCiphertext":   {},
+	"account_number_ciphertext": {},
+	"accountHolderCiphertext":   {},
+	"account_holder_ciphertext": {},
+	"bankAddressCiphertext":     {},
+	"bank_address_ciphertext":   {},
+	"swiftCodeCiphertext":       {},
+	"swift_code_ciphertext":     {},
+	"ibanCiphertext":            {},
+	"iban_ciphertext":           {},
+	"routingNumberCiphertext":   {},
+	"routing_number_ciphertext": {},
+	"branchCodeCiphertext":      {},
+	"branch_code_ciphertext":    {},
+	"passportNumber":            {},
+	"passport_number":           {},
+	"passportPhotoUrl":          {},
+	"passport_photo_url":        {},
+	"photoUrl":                  {},
+	"photo_url":                 {},
 }
 
 func RequireReason(reason string) error {
-	if strings.TrimSpace(reason) == "" {
-		return domain.NewAppError(http.StatusBadRequest, "validation", "reason is required")
-	}
-	return nil
+	_, err := cleanPortalText(reason, portalReasonMax, true, "reason is required")
+	return err
 }
 
 func StripSecretJSON(raw json.RawMessage) json.RawMessage {

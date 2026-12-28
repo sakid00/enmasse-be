@@ -37,6 +37,7 @@ type CurationCandidate struct {
 	ID             string  `json:"id"`
 	Name           string  `json:"name"`
 	ApplicationURL *string `json:"applicationUrl"`
+	HasPhoto       bool    `json:"hasPhoto"`
 }
 
 type VoteToggle struct {
@@ -462,7 +463,11 @@ func (s *PortalService) registeredIntake(ctx context.Context, details store.Even
 	artists := orderRegistered(ids, rows)
 	out := make([]CurationCandidate, 0, len(artists))
 	for _, item := range artists {
-		out = append(out, CurationCandidate{ID: item.ID, Name: registeredArtistName(item)})
+		out = append(out, CurationCandidate{
+			ID:       item.ID,
+			Name:     registeredArtistName(item),
+			HasPhoto: item.HasPhoto,
+		})
 	}
 	return out, nil
 }

@@ -9,6 +9,7 @@ import (
 )
 
 type Mailer interface {
+	SendConsignmentConsent(ctx context.Context, to string, e ConsentEmail) error
 	SendClaim(ctx context.Context, to, setPasswordURL string) error
 	SendOTP(ctx context.Context, to, code string) error
 	SendShortlisted(ctx context.Context, to, artistName string) error

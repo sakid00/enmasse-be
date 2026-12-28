@@ -16,6 +16,8 @@ import (
 // portalFeaturePrefixes gates every route under the prefix. A new feature adds one line.
 var portalFeaturePrefixes = []mw.FeaturePrefix{
 	{Prefix: "/vendors", Key: service.FeatureVendor},
+	{Prefix: "/warehouse", Key: service.FeatureWarehouse},
+	{Prefix: "/artist/consignment", Key: service.FeatureWarehouse},
 }
 
 type RouterOptions struct {
@@ -37,6 +39,7 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 	meH := handlers.NewMeHandler(authSvc)
 	intH := handlers.NewInternalHandler(authSvc)
 	portalAuth := handlers.NewPortalAuthHandler(portalSvc)
+	portalPassword := handlers.NewPortalPasswordHandler(portalSvc)
 	portalProfile := handlers.NewPortalProfileHandler(portalSvc)
 	portalFlags := handlers.NewPortalFeatureFlagsHandler(portalSvc)
 	portalUsers := handlers.NewPortalUsersHandler(portalSvc)
@@ -47,6 +50,7 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 	portalVendors := handlers.NewPortalVendorsHandler(portalSvc)
 	portalEvents := handlers.NewPortalEventsHandler(portalSvc)
 	portalCurators := handlers.NewPortalCuratorsHandler(portalSvc)
+	portalArtistSelf := handlers.NewPortalArtistSelfHandler(portalSvc)
 
 	r.Get("/health", handlers.Health)
 
@@ -106,6 +110,9 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.Use(mw.GateFeatures(portalGate, portalFeaturePrefixes))
 					r.Get("/profile", portalProfile.Get)
 					r.Patch("/profile", portalProfile.Patch)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/otp/send", portalAuth.SendOTP)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/change/start", portalPassword.StartChange)
+					r.With(handlers.RateLimit(5, 10*time.Minute)).Post("/password/change", portalPassword.Change)
 
 					r.With(mw.RequirePermission(domain.PermUsersView)).Get("/users", portalUsers.List)
 					r.With(
@@ -137,14 +144,26 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-groups", portalEvents.Groups)
 					r.With(mw.RequirePermission(domain.PermEventListCreate)).Post("/event-list", portalEvents.Create)
 					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}", portalEvents.Get)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/overview", portalEvents.Overview)
 					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/open-call", portalEvents.OpenCall)
+					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/open-call/{applicationId}/application", portalEvents.OpenCallApplication)
 					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/registered-artists", portalEvents.RegisteredArtists)
+					r.With(mw.RequirePermission(domain.PermEventDetailsView)).Get("/event-list/{id}/registered-artists/{artistId}/profile-photo", portalEvents.RegisteredArtistPhoto)
 					r.With(mw.RequirePermission(domain.PermCuratorsView)).Get("/event-list/{id}/curators", portalCurators.ListForEvent)
 					r.With(mw.RequirePermission(domain.PermCuratorsUpdate)).Put("/event-list/{id}/curators", portalCurators.ReplaceForEvent)
 					r.With(mw.RequireAnyPermission(domain.PermCurationVotesView, domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Get("/event-list/{id}/curation", portalCurators.Board)
+					r.With(mw.RequireAnyPermission(domain.PermCurationVotesView, domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Get("/event-list/{id}/curation/{artistId}/profile-photo", portalCurators.CandidatePhoto)
+					r.With(mw.RequireAnyPermission(domain.PermCurationVotesView, domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Get("/event-list/{id}/curation/{applicationId}/application", portalCurators.CandidateApplication)
 					r.With(mw.RequireAnyPermission(domain.PermCurationVotesCreate, domain.PermCurationVotesUpdate)).Post("/event-list/{id}/curation-votes", portalCurators.Toggle)
 					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Get("/event-list/{id}/curation-shortlist", portalCurators.Shortlist)
 					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Post("/event-list/{id}/curation-shortlist", portalCurators.Confirm)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Get("/event-list/{id}/onboarding-shortlist", portalCurators.OnboardingShortlist)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Post("/event-list/{id}/onboarding-shortlist", portalCurators.ConfirmOnboarding)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/artists", portalEvents.Artists)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/artists/{artistId}", portalEvents.Artist)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/artists/{artistId}/products/{productId}/photo", portalEvents.ArtistProductPhoto)
+					r.With(mw.RequirePermission(domain.PermEventListView)).Get("/event-list/{id}/trading-terms", portalEvents.GetTradingTerms)
+					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Put("/event-list/{id}/trading-terms", portalEvents.PutTradingTerms)
 					r.With(mw.RequirePermission(domain.PermCurationVotesView)).Get("/curator-events", portalCurators.Events)
 					r.With(mw.RequirePermission(domain.PermEventListUpdate)).Patch("/event-list/{id}", portalEvents.Patch)
 					r.With(mw.RequirePermission(domain.PermEventDetailsUpdate)).Patch("/event-list/{id}/details", portalEvents.PatchDetails)
@@ -159,12 +178,34 @@ func NewRouter(authSvc *service.AuthService, portalSvc *service.PortalService, o
 
 					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists", portalArtists.List)
 					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists/{id}", portalArtists.Get)
+					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists/{id}/profile-photo", portalArtists.GetProfilePhoto)
+					r.With(mw.RequirePermission(domain.PermArtistsView)).Get("/artists/{id}/passport-photo", portalArtists.GetPassportPhoto)
 					r.With(mw.RequirePermission(domain.PermArtistsUpdate)).Patch("/artists/{id}", portalArtists.Patch)
 
 					r.With(mw.RequirePermission(domain.PermVendorsView)).Get("/vendors", portalVendors.List)
 					r.With(mw.RequirePermission(domain.PermVendorsView)).Get("/vendors/{id}", portalVendors.Get)
 					r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/publish", portalVendors.Publish)
 					r.With(mw.RequirePermission(domain.PermVendorsUpdate)).Post("/vendors/{id}/withdraw", portalVendors.Withdraw)
+
+					mountWarehouse(r, handlers.NewPortalWarehouseHandler(portalSvc))
+
+					r.With(mw.RequireArtist).Get("/artist/profile", portalArtistSelf.Profile)
+					r.With(mw.RequireArtist).Patch("/artist/profile", portalArtistSelf.PatchProfile)
+					r.With(mw.RequireArtist).Put("/artist/profile-photo", portalArtistSelf.PutProfilePhoto)
+					r.With(mw.RequireArtist).Get("/artist/profile-photo", portalArtistSelf.GetProfilePhoto)
+					r.With(mw.RequireArtist).Put("/artist/passport-photo", portalArtistSelf.PutPassportPhoto)
+					r.With(mw.RequireArtist).Get("/artist/passport-photo", portalArtistSelf.GetPassportPhoto)
+					r.With(mw.RequireArtist).Get("/artist/banking", portalArtistSelf.Banking)
+					r.With(mw.RequireArtist).Put("/artist/banking", portalArtistSelf.PutBanking)
+					r.With(mw.RequireArtist).Get("/artist/events", portalArtistSelf.Events)
+					r.With(mw.RequireArtist).Get("/artist/events/{eventId}/products", portalArtistSelf.Products)
+					r.With(mw.RequireArtist).Post("/artist/events/{eventId}/products", portalArtistSelf.CreateProduct)
+					r.With(mw.RequireArtist).Patch("/artist/events/{eventId}/products/{productId}", portalArtistSelf.PatchProduct)
+					r.With(mw.RequireArtist).Delete("/artist/events/{eventId}/products/{productId}", portalArtistSelf.DeleteProduct)
+					r.With(mw.RequireArtist).Put("/artist/events/{eventId}/products/{productId}/photo", portalArtistSelf.PutProductPhoto)
+					r.With(mw.RequireArtist).Get("/artist/events/{eventId}/products/{productId}/photo", portalArtistSelf.GetProductPhoto)
+					r.With(mw.RequireArtist).Get("/artist/events/{eventId}/trading-terms", portalArtistSelf.GetTradingTerms)
+					r.With(mw.RequireArtist).Post("/artist/events/{eventId}/trading-terms/agree", portalArtistSelf.AgreeTradingTerms)
 				})
 			})
 		})

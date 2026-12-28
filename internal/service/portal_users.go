@@ -76,13 +76,12 @@ func (s *PortalService) prepareInvite(ctx context.Context, actor domain.PortalPr
 		return preparedInvite{}, err
 	}
 	email := domain.CanonicalEmail(in.Email)
-	if !domain.LooksLikeEmail(email) {
+	if !domain.LooksLikeEmail(email) || len(email) > portalEmailMax {
 		return preparedInvite{}, domain.ErrInvalidEmail
 	}
-	first := strings.TrimSpace(in.FirstName)
-	last := strings.TrimSpace(in.LastName)
-	if first == "" || last == "" {
-		return preparedInvite{}, domain.NewAppError(400, "validation", "firstName and lastName are required")
+	first, last, err := cleanInviteNames(in)
+	if err != nil {
+		return preparedInvite{}, err
 	}
 	if err := s.ensureEmailFree(ctx, email); err != nil {
 		return preparedInvite{}, err
@@ -103,6 +102,35 @@ func (s *PortalService) prepareInvite(ctx context.Context, actor domain.PortalPr
 		return preparedInvite{}, err
 	}
 	return preparedInvite{email: email, first: first, last: last, handle: handle, wa: wa, roles: roles}, nil
+}
+
+func cleanInviteNames(in InviteInternalInput) (string, string, error) {
+	first, err := cleanPortalText(in.FirstName, portalNameMax, true, "firstName and lastName are required")
+	if err != nil {
+		return "", "", err
+	}
+	last, err := cleanPortalText(in.LastName, portalNameMax, true, "firstName and lastName are required")
+	if err != nil {
+		return "", "", err
+	}
+	if err := cleanInvitePlace(in); err != nil {
+		return "", "", err
+	}
+	return first, last, nil
+}
+
+func cleanInvitePlace(in InviteInternalInput) error {
+	if _, err := cleanPortalText(in.Address, portalAddressMax, false, ""); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(in.Province, portalPlaceMax, false, ""); err != nil {
+		return err
+	}
+	if _, err := cleanPortalText(in.City, portalPlaceMax, false, ""); err != nil {
+		return err
+	}
+	_, err := cleanPortalText(in.District, portalPlaceMax, false, "")
+	return err
 }
 
 func (s *PortalService) ensureEmailFree(ctx context.Context, email string) error {

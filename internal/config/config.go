@@ -32,6 +32,8 @@ type Config struct {
 
 	PasswordWrapPrivateKey     string `env:"PASSWORD_WRAP_PRIVATE_KEY"`
 	PasswordWrapPrivateKeyFile string `env:"PASSWORD_WRAP_PRIVATE_KEY_FILE"`
+	ArtistDataKey              string `env:"ARTIST_DATA_KEY"`
+	ArtistDataKeyFile          string `env:"ARTIST_DATA_KEY_FILE"`
 
 	PublicAppURL  string        `env:"PUBLIC_APP_URL" envDefault:"http://localhost:3000"`
 	ClaimTokenTTL time.Duration `env:"CLAIM_TOKEN_TTL" envDefault:"48h"`
@@ -51,6 +53,13 @@ type Config struct {
 	SMTPFrom string `env:"SMTP_FROM" envDefault:"hello@enmasse.id"`
 
 	CORSOrigins string `env:"CORS_ORIGINS" envDefault:"http://localhost:8000"`
+
+	R2AccountID       string `env:"R2_ACCOUNT_ID"`
+	R2AccessKeyID     string `env:"R2_ACCESS_KEY_ID"`
+	R2SecretAccessKey string `env:"R2_SECRET_ACCESS_KEY"`
+	R2Bucket          string `env:"R2_BUCKET"`
+	R2Endpoint        string `env:"R2_ENDPOINT"`
+	R2PublicBaseURL   string `env:"R2_PUBLIC_BASE_URL"`
 }
 
 func Load() (*Config, error) {
@@ -84,6 +93,9 @@ func (c *Config) validate() error {
 	if strings.TrimSpace(c.PasswordWrapPrivateKey) == "" && strings.TrimSpace(c.PasswordWrapPrivateKeyFile) == "" {
 		return fmt.Errorf("config: PASSWORD_WRAP_PRIVATE_KEY_FILE or PASSWORD_WRAP_PRIVATE_KEY is required in production")
 	}
+	if strings.TrimSpace(c.ArtistDataKey) == "" && strings.TrimSpace(c.ArtistDataKeyFile) == "" {
+		return fmt.Errorf("config: ARTIST_DATA_KEY_FILE or ARTIST_DATA_KEY is required in production")
+	}
 	if strings.ToLower(strings.TrimSpace(c.MailDriver)) != "resend" {
 		return fmt.Errorf("config: MAIL_DRIVER=resend is required in production")
 	}
@@ -93,7 +105,18 @@ func (c *Config) validate() error {
 	if strings.TrimSpace(c.ResendOTPTemplateID) == "" {
 		return fmt.Errorf("config: RESEND_OTP_TEMPLATE_ID is required in production")
 	}
+	if !c.R2Complete() {
+		return fmt.Errorf("config: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, and R2_PUBLIC_BASE_URL are required in production")
+	}
 	return nil
+}
+
+func (c *Config) R2Complete() bool {
+	return strings.TrimSpace(c.R2AccountID) != "" &&
+		strings.TrimSpace(c.R2AccessKeyID) != "" &&
+		strings.TrimSpace(c.R2SecretAccessKey) != "" &&
+		strings.TrimSpace(c.R2Bucket) != "" &&
+		strings.TrimSpace(c.R2PublicBaseURL) != ""
 }
 
 func loadDotEnv() {
@@ -121,6 +144,18 @@ func (c *Config) IsProduction() bool {
 
 func (c *Config) IsDummyTurnstile() bool {
 	return c.TurnstileSecret == DummyTurnstileSecret
+}
+
+func (c *Config) ArtistDataKeyMaterial() (string, error) {
+	file := strings.TrimSpace(c.ArtistDataKeyFile)
+	if file != "" {
+		b, err := os.ReadFile(file) //nolint:gosec // G304: path is ARTIST_DATA_KEY_FILE from process env
+		if err != nil {
+			return "", fmt.Errorf("config: ARTIST_DATA_KEY_FILE: %w", err)
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	return strings.TrimSpace(c.ArtistDataKey), nil
 }
 
 func (c *Config) WrapPrivateKeyPEM() (string, error) {

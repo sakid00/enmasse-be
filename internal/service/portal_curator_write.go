@@ -153,20 +153,26 @@ func curatorUpdate(kind string, id uuid.UUID, email, first, last string, events 
 }
 
 func cleanCuratorEmail(raw string) (string, error) {
-	email := strings.TrimSpace(raw)
-	if !strings.Contains(email, "@") || strings.ContainsAny(email, " \t") {
+	email, err := cleanPortalText(raw, portalEmailMax, true, "external curator requires an email")
+	if err != nil {
+		return "", errCuratorEmail
+	}
+	if !domain.LooksLikeEmail(email) {
 		return "", errCuratorEmail
 	}
 	return email, nil
 }
 
 func cleanCuratorName(first, last string) (string, string, error) {
-	first = strings.TrimSpace(first)
-	last = strings.TrimSpace(last)
-	if first == "" || last == "" {
+	cleanFirst, err := cleanPortalText(first, portalNameMax, true, "external curator requires a name")
+	if err != nil {
 		return "", "", errCuratorName
 	}
-	return first, last, nil
+	cleanLast, err := cleanPortalText(last, portalNameMax, true, "external curator requires a name")
+	if err != nil {
+		return "", "", errCuratorName
+	}
+	return cleanFirst, cleanLast, nil
 }
 
 func trimEventNames(raw []string) []string {

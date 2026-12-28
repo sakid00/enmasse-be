@@ -11,13 +11,15 @@ import (
 )
 
 const (
-	contextPrincipal contextKey = "portalPrincipal"
-	contextCuratorID contextKey = "curatorID"
+	contextPrincipal  contextKey = "portalPrincipal"
+	contextCuratorID  contextKey = "curatorID"
+	contextPortalRole contextKey = "portalRole"
 )
 
 type PortalLoader interface {
 	LoadPortal(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error)
 	LoadCurator(ctx context.Context, curatorID uuid.UUID) (*domain.PortalPrincipal, error)
+	LoadArtist(ctx context.Context, userID uuid.UUID) (*domain.PortalPrincipal, error)
 }
 
 func PortalJWT(secret, issuer string) func(http.Handler) http.Handler {
@@ -40,6 +42,7 @@ func PortalJWT(secret, issuer string) func(http.Handler) http.Handler {
 					key = contextCuratorID
 				}
 				ctx := context.WithValue(r.Context(), key, id)
+				ctx = context.WithValue(ctx, contextPortalRole, claims.Role)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
@@ -127,7 +130,30 @@ func loadPrincipal(r *http.Request, loader PortalLoader) (*domain.PortalPrincipa
 	if err != nil {
 		return nil, domain.ErrUnauthorized
 	}
+	if portalRoleFromCtx(r.Context()) == domain.RoleArtist {
+		return loader.LoadArtist(r.Context(), id)
+	}
 	return loader.LoadPortal(r.Context(), id)
+}
+
+func portalRoleFromCtx(ctx context.Context) string {
+	role, _ := ctx.Value(contextPortalRole).(string)
+	return role
+}
+
+func RequireArtist(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, err := PrincipalFromCtx(r.Context())
+		if err != nil {
+			writeAuthError(w, domain.ErrUnauthorized)
+			return
+		}
+		if p.ArtistID == uuid.Nil {
+			writeAuthError(w, domain.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func curatorIDFromCtx(ctx context.Context) (uuid.UUID, bool) {

@@ -50,23 +50,39 @@ func (s *PortalService) ConfirmShortlist(ctx context.Context, actor domain.Porta
 	if details.Phase != phaseInternal {
 		return errCurationPhase
 	}
+	if _, _, err := completeCurrentStep(details.PhaseSteps, time.Now()); err != nil {
+		return err
+	}
 	chosen, err := s.chosenVotes(ctx, details.ID, ids)
 	if err != nil {
 		return err
 	}
-	if err := s.saveShortlist(ctx, actor, details, chosen, reason, requestID, ip); err != nil {
+	var members []rosterMember
+	if !hasExternalStep(details.PhaseSteps) {
+		members, err = s.rosterFromIDs(ctx, details, chosen)
+		if err != nil {
+			return err
+		}
+	}
+	claims, err := s.saveShortlist(ctx, actor, details, chosen, members, reason, requestID, ip)
+	if err != nil {
 		return err
 	}
 	s.mailShortlisted(ctx, details, chosen)
+	s.mailClaimOTPs(ctx, claims)
 	return nil
 }
 
 func (s *PortalService) votedArtists(ctx context.Context, details store.EventDetail) ([]ShortlistArtist, error) {
-	ballots, err := s.ballotCounts(ctx, details.ID, "internal")
+	return s.votedArtistsFor(ctx, details, "internal")
+}
+
+func (s *PortalService) votedArtistsFor(ctx context.Context, details store.EventDetail, kind string) ([]ShortlistArtist, error) {
+	ballots, err := s.ballotCounts(ctx, details.ID, kind)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.intakeCandidates(ctx, details)
+	items, err := s.confirmCandidates(ctx, details, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -93,8 +109,23 @@ func (s *PortalService) votedArtists(ctx context.Context, details store.EventDet
 	return out, nil
 }
 
+func (s *PortalService) confirmCandidates(ctx context.Context, details store.EventDetail, kind string) ([]CurationCandidate, error) {
+	if kind == "external" && hasInternalStep(details.PhaseSteps) {
+		return s.curationCandidates(ctx, details, true)
+	}
+	return s.intakeCandidates(ctx, details)
+}
+
 func (s *PortalService) chosenVotes(ctx context.Context, detailID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
-	ballots, err := s.ballotCounts(ctx, detailID, "internal")
+	return s.chosenVotesForKind(ctx, detailID, ids, "internal")
+}
+
+func (s *PortalService) chosenVotesFor(ctx context.Context, details store.EventDetail, ids []uuid.UUID, kind string) ([]uuid.UUID, error) {
+	return s.chosenVotesForKind(ctx, details.ID, ids, kind)
+}
+
+func (s *PortalService) chosenVotesForKind(ctx context.Context, detailID uuid.UUID, ids []uuid.UUID, kind string) ([]uuid.UUID, error) {
+	ballots, err := s.ballotCounts(ctx, detailID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -120,25 +151,25 @@ func (s *PortalService) chosenVotes(ctx context.Context, detailID uuid.UUID, ids
 	return clean, nil
 }
 
-func (s *PortalService) saveShortlist(ctx context.Context, actor domain.PortalPrincipal, details store.EventDetail, ids []uuid.UUID, reason, requestID, ip string) error {
+func (s *PortalService) saveShortlist(ctx context.Context, actor domain.PortalPrincipal, details store.EventDetail, ids []uuid.UUID, members []rosterMember, reason, requestID, ip string) ([]string, error) {
 	steps, phase, err := completeCurrentStep(details.PhaseSteps, time.Now())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, q, err := s.begin(ctx, "portal curation shortlist")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rollback(ctx, tx)
 	if err := q.SoftDeleteShortlist(ctx, details.ID); err != nil {
-		return err
+		return nil, err
 	}
 	for _, id := range ids {
 		if err := q.CreateShortlistEntry(ctx, store.CreateShortlistEntryParams{
 			EventDetailID: details.ID,
 			ApplicationID: id,
 		}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := q.UpdateEventPhase(ctx, store.UpdateEventPhaseParams{
@@ -146,12 +177,19 @@ func (s *PortalService) saveShortlist(ctx context.Context, actor domain.PortalPr
 		Phase:      phase,
 		PhaseSteps: steps,
 	}); err != nil {
-		return err
+		return nil, err
+	}
+	claims, err := s.writeRoster(ctx, q, details.EventListID, members)
+	if err != nil {
+		return nil, err
 	}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_details", details.ID, reason, requestID, ip, nil, phaseActivity{Phase: phase}); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return claims, nil
 }
 
 func (s *PortalService) CuratorEvents(ctx context.Context, actor domain.PortalPrincipal) ([]CuratorEvent, error) {

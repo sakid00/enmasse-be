@@ -21,3 +21,7 @@ SELECT count(*)::bigint
 FROM event_list
 WHERE NOT deleted
   AND id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: GetLiveArtistEvent :one
+SELECT * FROM artist_events
+WHERE artist_id = $1 AND event_list_id = $2 AND NOT deleted;

@@ -32,7 +32,7 @@ var (
 	ErrEmailTaken         = NewAppError(http.StatusConflict, "conflict", "email already registered")
 	ErrHandleTaken        = NewAppError(http.StatusConflict, "conflict", "handle already taken")
 	ErrWeakPassword       = NewAppError(http.StatusBadRequest, "validation", "password must be at least 8 characters")
-	ErrWeakPortalPassword = NewAppError(http.StatusBadRequest, "validation", "password must be at least 15 characters")
+	ErrWeakPortalPassword = NewAppError(http.StatusBadRequest, "validation", "password must be at least 8 characters and include a number and a special character")
 	ErrInvalidEmail       = NewAppError(http.StatusBadRequest, "validation", "invalid email")
 	ErrInvalidHandle      = NewAppError(http.StatusBadRequest, "validation", "handle must be 3-32 letters, numbers, or underscore")
 	ErrInvalidToken       = NewAppError(http.StatusBadRequest, "validation", "invalid or expired token")
@@ -44,6 +44,8 @@ var (
 	ErrEmailUnverified    = NewAppError(http.StatusForbidden, "email_unverified", "email is not verified")
 	ErrOTPPurpose         = NewAppError(http.StatusBadRequest, "validation", "invalid otp purpose")
 	ErrOTPRequired        = NewAppError(http.StatusBadRequest, "validation", "otp code required")
+	ErrSignedInOTP        = NewAppError(http.StatusBadRequest, "invalid_otp", "invalid or expired code")
+	ErrCurrentPassword    = NewAppError(http.StatusBadRequest, "validation", "current password is incorrect")
 )
 
 func IsAppError(err error) (*AppError, bool) {

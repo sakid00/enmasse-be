@@ -34,6 +34,10 @@ func TestPortalJWT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	artistPortalTok, err := auth.MintArtistPortalAccess(testSecret, testIssuer, uuid.NewString(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 	vendorTok, err := auth.MintAccess(testSecret, testIssuer, uuid.NewString(), "vendor", time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +50,7 @@ func TestPortalJWT(t *testing.T) {
 	}{
 		{name: "missing token", want: http.StatusUnauthorized},
 		{name: "portal token", token: portalTok, want: http.StatusNoContent},
+		{name: "artist portal token", token: artistPortalTok, want: http.StatusNoContent},
 		{name: "artist token", token: artistTok, want: http.StatusForbidden},
 		{name: "vendor token", token: vendorTok, want: http.StatusForbidden},
 		{name: "garbage", token: "not-a-jwt", want: http.StatusUnauthorized},
@@ -76,6 +81,10 @@ func (s stubLoader) LoadPortal(context.Context, uuid.UUID) (*domain.PortalPrinci
 }
 
 func (s stubLoader) LoadCurator(context.Context, uuid.UUID) (*domain.PortalPrincipal, error) {
+	return s.p, s.err
+}
+
+func (s stubLoader) LoadArtist(context.Context, uuid.UUID) (*domain.PortalPrincipal, error) {
 	return s.p, s.err
 }
 

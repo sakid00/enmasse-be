@@ -51,6 +51,8 @@ type Artist struct {
 	District             *string    `json:"district"`
 	DistrictCode         *string    `json:"district_code"`
 	ParticipatedEvents   []string   `json:"participated_events"`
+	PassportNumber       *string    `json:"passport_number"`
+	PassportPhotoUrl     *string    `json:"passport_photo_url"`
 }
 
 type ArtistEvent struct {
@@ -59,6 +61,25 @@ type ArtistEvent struct {
 	EventListID uuid.UUID `json:"event_list_id"`
 	Deleted     bool      `json:"deleted"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+type ArtistPayout struct {
+	ID                      uuid.UUID `json:"id"`
+	ArtistID                uuid.UUID `json:"artist_id"`
+	BankName                string    `json:"bank_name"`
+	Currency                string    `json:"currency"`
+	BankAddressCiphertext   []byte    `json:"bank_address_ciphertext"`
+	AccountHolderCiphertext []byte    `json:"account_holder_ciphertext"`
+	AccountNumberCiphertext []byte    `json:"account_number_ciphertext"`
+	SwiftCodeCiphertext     []byte    `json:"swift_code_ciphertext"`
+	IbanCiphertext          []byte    `json:"iban_ciphertext"`
+	RoutingNumberCiphertext []byte    `json:"routing_number_ciphertext"`
+	BranchCodeCiphertext    []byte    `json:"branch_code_ciphertext"`
+	AccountLast4            string    `json:"account_last4"`
+	KeyID                   string    `json:"key_id"`
+	Deleted                 bool      `json:"deleted"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }
 
 type CurationShortlist struct {
@@ -105,6 +126,18 @@ type EmailOtp struct {
 	CreatedAt      time.Time          `json:"created_at"`
 }
 
+type EventArtist struct {
+	ID          uuid.UUID  `json:"id"`
+	EventListID uuid.UUID  `json:"event_list_id"`
+	ArtistID    uuid.UUID  `json:"artist_id"`
+	Source      string     `json:"source"`
+	OpenCallID  *uuid.UUID `json:"open_call_id"`
+	ConfirmedAt time.Time  `json:"confirmed_at"`
+	Deleted     bool       `json:"deleted"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type EventCurator struct {
 	ID            uuid.UUID `json:"id"`
 	EventDetailID uuid.UUID `json:"event_detail_id"`
@@ -114,27 +147,29 @@ type EventCurator struct {
 }
 
 type EventDetail struct {
-	ID             uuid.UUID       `json:"id"`
-	EventListID    uuid.UUID       `json:"event_list_id"`
-	StartsOn       time.Time       `json:"starts_on"`
-	EndsOn         time.Time       `json:"ends_on"`
-	Address        *string         `json:"address"`
-	Province       *string         `json:"province"`
-	ProvinceCode   *string         `json:"province_code"`
-	City           *string         `json:"city"`
-	CityCode       *string         `json:"city_code"`
-	District       *string         `json:"district"`
-	DistrictCode   *string         `json:"district_code"`
-	PrimaryColor   string          `json:"primary_color"`
-	EnmassePercent int32           `json:"enmasse_percent"`
-	ArtistPercent  int32           `json:"artist_percent"`
-	UsesOpenCall   bool            `json:"uses_open_call"`
-	Phase          string          `json:"phase"`
-	Deleted        bool            `json:"deleted"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	IconPng        []byte          `json:"icon_png"`
-	PhaseSteps     json.RawMessage `json:"phase_steps"`
+	ID                     uuid.UUID          `json:"id"`
+	EventListID            uuid.UUID          `json:"event_list_id"`
+	StartsOn               time.Time          `json:"starts_on"`
+	EndsOn                 time.Time          `json:"ends_on"`
+	Address                *string            `json:"address"`
+	Province               *string            `json:"province"`
+	ProvinceCode           *string            `json:"province_code"`
+	City                   *string            `json:"city"`
+	CityCode               *string            `json:"city_code"`
+	District               *string            `json:"district"`
+	DistrictCode           *string            `json:"district_code"`
+	PrimaryColor           string             `json:"primary_color"`
+	EnmassePercent         int32              `json:"enmasse_percent"`
+	ArtistPercent          int32              `json:"artist_percent"`
+	UsesOpenCall           bool               `json:"uses_open_call"`
+	Phase                  string             `json:"phase"`
+	Deleted                bool               `json:"deleted"`
+	CreatedAt              time.Time          `json:"created_at"`
+	UpdatedAt              time.Time          `json:"updated_at"`
+	IconPng                []byte             `json:"icon_png"`
+	PhaseSteps             json.RawMessage    `json:"phase_steps"`
+	TradingTermsKey        string             `json:"trading_terms_key"`
+	TradingTermsUploadedAt pgtype.Timestamptz `json:"trading_terms_uploaded_at"`
 }
 
 type EventList struct {
@@ -144,6 +179,35 @@ type EventList struct {
 	Deleted   bool      `json:"deleted"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type EventStockItem struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	Category    string    `json:"category"`
+	SubCategory string    `json:"sub_category"`
+	ItemName    string    `json:"item_name"`
+	Variant     string    `json:"variant"`
+	Quantity    int32     `json:"quantity"`
+	Price       int32     `json:"price"`
+	Sku         string    `json:"sku"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	PhotoUrl    string    `json:"photo_url"`
+	Description string    `json:"description"`
+}
+
+type EventTradingTermAgreement struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	TermsKey    string    `json:"terms_key"`
+	AgreedAt    time.Time `json:"agreed_at"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type FeatureFlag struct {
@@ -250,4 +314,123 @@ type Vendor struct {
 	DistrictCode *string   `json:"district_code"`
 	PhotoUrl     *string   `json:"photo_url"`
 	Bio          *string   `json:"bio"`
+}
+
+type WarehouseConsentOffer struct {
+	RequestID  uuid.UUID      `json:"request_id"`
+	ProductID  uuid.UUID      `json:"product_id"`
+	Quantity   int32          `json:"quantity"`
+	ListPrice  int64          `json:"list_price"`
+	SellPrice  int64          `json:"sell_price"`
+	PriceMode  string         `json:"price_mode"`
+	MarkupPct  pgtype.Numeric `json:"markup_pct"`
+	StorePct   pgtype.Numeric `json:"store_pct"`
+	EnmassePct pgtype.Numeric `json:"enmasse_pct"`
+	SplitMode  string         `json:"split_mode"`
+}
+
+type WarehouseConsentRequest struct {
+	ID            uuid.UUID          `json:"id"`
+	PlaceID       uuid.UUID          `json:"place_id"`
+	ArtistID      uuid.UUID          `json:"artist_id"`
+	Decision      *string            `json:"decision"`
+	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
+	SentAt        pgtype.Timestamptz `json:"sent_at"`
+	ReservedAt    pgtype.Timestamptz `json:"reserved_at"`
+	DeliveryToken *uuid.UUID         `json:"delivery_token"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
+}
+
+type WarehouseLedger struct {
+	ProductID uuid.UUID `json:"product_id"`
+	PlaceID   uuid.UUID `json:"place_id"`
+	Day       time.Time `json:"day"`
+	Delta     int64     `json:"delta"`
+}
+
+type WarehouseMove struct {
+	ID            uuid.UUID  `json:"id"`
+	ProductID     uuid.UUID  `json:"product_id"`
+	Kind          string     `json:"kind"`
+	PlaceID       uuid.UUID  `json:"place_id"`
+	DestinationID *uuid.UUID `json:"destination_id"`
+	Quantity      int32      `json:"quantity"`
+	Day           time.Time  `json:"day"`
+	Note          string     `json:"note"`
+	Closing       bool       `json:"closing"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+type WarehousePlace struct {
+	ID          uuid.UUID          `json:"id"`
+	Kind        string             `json:"kind"`
+	Name        string             `json:"name"`
+	EventListID *uuid.UUID         `json:"event_list_id"`
+	StartsOn    *time.Time         `json:"starts_on"`
+	EndsOn      *time.Time         `json:"ends_on"`
+	StorePct    pgtype.Numeric     `json:"store_pct"`
+	EnmassePct  pgtype.Numeric     `json:"enmasse_pct"`
+	SplitMode   string             `json:"split_mode"`
+	ClosedAt    pgtype.Timestamptz `json:"closed_at"`
+	ClosedBy    *uuid.UUID         `json:"closed_by"`
+	Deleted     bool               `json:"deleted"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+}
+
+type WarehousePlaceItem struct {
+	PlaceID     uuid.UUID      `json:"place_id"`
+	ProductID   uuid.UUID      `json:"product_id"`
+	Quantity    int32          `json:"quantity"`
+	PriceMode   string         `json:"price_mode"`
+	MarkupPct   pgtype.Numeric `json:"markup_pct"`
+	ListPrice   int64          `json:"list_price"`
+	SellPrice   int64          `json:"sell_price"`
+	ManualPrice bool           `json:"manual_price"`
+	Deleted     bool           `json:"deleted"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
+type WarehouseProduct struct {
+	ID        uuid.UUID `json:"id"`
+	ArtistID  uuid.UUID `json:"artist_id"`
+	Sku       string    `json:"sku"`
+	Name      string    `json:"name"`
+	ListPrice int64     `json:"list_price"`
+	Deleted   bool      `json:"deleted"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type WarehouseSale struct {
+	ID         uuid.UUID      `json:"id"`
+	PlaceID    uuid.UUID      `json:"place_id"`
+	ProductID  uuid.UUID      `json:"product_id"`
+	Period     time.Time      `json:"period"`
+	Quantity   int32          `json:"quantity"`
+	Gross      int64          `json:"gross"`
+	Discount   int64          `json:"discount"`
+	StorePct   pgtype.Numeric `json:"store_pct"`
+	EnmassePct pgtype.Numeric `json:"enmasse_pct"`
+	SplitMode  string         `json:"split_mode"`
+	StoreFee   int64          `json:"store_fee"`
+	EnmasseFee int64          `json:"enmasse_fee"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type WarehouseStatement struct {
+	ID             uuid.UUID          `json:"id"`
+	ArtistID       uuid.UUID          `json:"artist_id"`
+	Quarter        time.Time          `json:"quarter"`
+	Total          int64              `json:"total"`
+	Lines          json.RawMessage    `json:"lines"`
+	PublishedAt    time.Time          `json:"published_at"`
+	PublishedBy    uuid.UUID          `json:"published_by"`
+	AcknowledgedAt pgtype.Timestamptz `json:"acknowledged_at"`
+	AcknowledgedBy *uuid.UUID         `json:"acknowledged_by"`
+	PaidAt         pgtype.Timestamptz `json:"paid_at"`
+	Reference      *string            `json:"reference"`
 }

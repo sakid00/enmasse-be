@@ -29,6 +29,18 @@ func TestProductionRejectsDummySecrets(t *testing.T) {
 	}
 
 	c.TurnstileSecret = "real-turnstile-secret-from-cloudflare"
+	if err := c.validate(); err == nil {
+		t.Fatal("production must require an artist data key file or key")
+	}
+	c.ArtistDataKeyFile = "secrets/artist-data.key"
+	if err := c.validate(); err == nil {
+		t.Fatal("production must require R2 settings")
+	}
+	c.R2AccountID = "account"
+	c.R2AccessKeyID = "key"
+	c.R2SecretAccessKey = "secret"
+	c.R2Bucket = "enmasse-dev"
+	c.R2PublicBaseURL = "https://media.example"
 	if err := c.validate(); err != nil {
 		t.Fatal(err)
 	}

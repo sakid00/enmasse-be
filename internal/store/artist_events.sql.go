@@ -49,6 +49,29 @@ func (q *Queries) CreateArtistEvent(ctx context.Context, arg CreateArtistEventPa
 	return i, err
 }
 
+const getLiveArtistEvent = `-- name: GetLiveArtistEvent :one
+SELECT id, artist_id, event_list_id, deleted, created_at FROM artist_events
+WHERE artist_id = $1 AND event_list_id = $2 AND NOT deleted
+`
+
+type GetLiveArtistEventParams struct {
+	ArtistID    uuid.UUID `json:"artist_id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+}
+
+func (q *Queries) GetLiveArtistEvent(ctx context.Context, arg GetLiveArtistEventParams) (ArtistEvent, error) {
+	row := q.db.QueryRow(ctx, getLiveArtistEvent, arg.ArtistID, arg.EventListID)
+	var i ArtistEvent
+	err := row.Scan(
+		&i.ID,
+		&i.ArtistID,
+		&i.EventListID,
+		&i.Deleted,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listArtistEventsByArtistIDs = `-- name: ListArtistEventsByArtistIDs :many
 SELECT ae.artist_id, el.id AS event_list_id, el.name
 FROM artist_events ae

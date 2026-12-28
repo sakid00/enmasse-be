@@ -76,6 +76,10 @@ func MintCuratorAccess(secret, issuer, curatorID string, ttl time.Duration) (str
 	return mintPortalAccess(secret, issuer, curatorID, domain.RoleCurator, ttl)
 }
 
+func MintArtistPortalAccess(secret, issuer, userID string, ttl time.Duration) (string, error) {
+	return mintPortalAccess(secret, issuer, userID, domain.RoleArtist, ttl)
+}
+
 func mintPortalAccess(secret, issuer, subject, role string, ttl time.Duration) (string, error) {
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, AccessClaims{
@@ -102,7 +106,7 @@ func ParsePortalAccess(secret, issuer, token string) (*AccessClaims, error) {
 }
 
 func portalRole(role string) bool {
-	return role == "internal" || role == domain.RoleCurator
+	return role == "internal" || role == domain.RoleCurator || role == domain.RoleArtist
 }
 
 func ParseService(secret, token string) (*ServiceClaims, error) {

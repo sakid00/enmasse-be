@@ -23,7 +23,18 @@ FROM event_list
 WHERE id = $1 AND NOT deleted;
 
 -- name: ListEventGroups :many
-SELECT l.id, l.name, d.uses_open_call, d.phase, d.icon_png, d.phase_steps, d.primary_color
+SELECT
+    l.id,
+    l.name,
+    d.uses_open_call,
+    d.phase,
+    d.icon_png,
+    d.phase_steps,
+    d.primary_color,
+    EXISTS (
+        SELECT 1 FROM event_artists ea
+        WHERE ea.event_list_id = l.id AND NOT ea.deleted
+    ) AS has_artists
 FROM event_list l
 JOIN event_details d ON d.event_list_id = l.id AND NOT d.deleted
 WHERE NOT l.deleted
