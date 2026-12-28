@@ -102,3 +102,8 @@ dash.enmasse.id {
 dash.stg.enmasse.id {
 	import portal_ui portal-stg:3000
 }
+
+jenkins.enmasse.id {
+	encode gzip zstd
+	reverse_proxy host.docker.internal:8080
+}
