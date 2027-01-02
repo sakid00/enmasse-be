@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -22,11 +23,16 @@ func (h *PortalEventsHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalEventsHandler) Groups(w http.ResponseWriter, r *http.Request) {
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if h.svc == nil {
 		writeError(w, domain.ErrUnavailable)
 		return
 	}
-	items, err := h.svc.ListEventGroups(r.Context())
+	items, err := h.svc.ListEventGroups(r.Context(), actor)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -35,11 +41,15 @@ func (h *PortalEventsHandler) Groups(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalEventsHandler) OpenCall(w http.ResponseWriter, r *http.Request) {
-	id, page, err := h.eventPage(w, r)
+	id, page, q, err := h.eventIntake(w, r)
 	if err != nil {
 		return
 	}
-	item, err := h.svc.ListEventOpenCall(r.Context(), id, page)
+	if err := h.allowLeaderRead(r, id, domain.PermEventDetailsView); err != nil {
+		writeError(w, err)
+		return
+	}
+	item, err := h.svc.ListEventOpenCall(r.Context(), id, page, q)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -48,11 +58,15 @@ func (h *PortalEventsHandler) OpenCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalEventsHandler) RegisteredArtists(w http.ResponseWriter, r *http.Request) {
-	id, page, err := h.eventPage(w, r)
+	id, page, q, err := h.eventIntake(w, r)
 	if err != nil {
 		return
 	}
-	item, err := h.svc.ListEventRegisteredArtists(r.Context(), id, page)
+	if err := h.allowLeaderRead(r, id, domain.PermEventDetailsView); err != nil {
+		writeError(w, err)
+		return
+	}
+	item, err := h.svc.ListEventRegisteredArtists(r.Context(), id, page, q)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -63,6 +77,10 @@ func (h *PortalEventsHandler) RegisteredArtists(w http.ResponseWriter, r *http.R
 func (h *PortalEventsHandler) RegisteredArtistPhoto(w http.ResponseWriter, r *http.Request) {
 	id, artistID, err := h.eventChild(w, r, "artistId")
 	if err != nil {
+		return
+	}
+	if err := h.allowLeaderRead(r, id, domain.PermEventDetailsView); err != nil {
+		writeError(w, err)
 		return
 	}
 	file, err := h.svc.EventRegisteredArtistPhoto(r.Context(), id, artistID)
@@ -76,6 +94,10 @@ func (h *PortalEventsHandler) RegisteredArtistPhoto(w http.ResponseWriter, r *ht
 func (h *PortalEventsHandler) OpenCallApplication(w http.ResponseWriter, r *http.Request) {
 	id, applicationID, err := h.eventChild(w, r, "applicationId")
 	if err != nil {
+		return
+	}
+	if err := h.allowLeaderRead(r, id, domain.PermEventDetailsView); err != nil {
+		writeError(w, err)
 		return
 	}
 	file, err := h.svc.EventOpenCallApplication(r.Context(), id, applicationID)
@@ -96,7 +118,12 @@ func (h *PortalEventsHandler) Artists(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	items, err := h.svc.ListEventArtists(r.Context(), id)
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	items, err := h.svc.ListEventArtistsFor(r.Context(), actor, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -119,7 +146,12 @@ func (h *PortalEventsHandler) Artist(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	item, err := h.svc.GetEventArtist(r.Context(), id, artistID)
+	actor, err := portalActor(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	item, err := h.svc.GetEventArtistFor(r.Context(), actor, id, artistID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -147,6 +179,10 @@ func (h *PortalEventsHandler) ArtistProductPhoto(w http.ResponseWriter, r *http.
 		writeError(w, err)
 		return
 	}
+	if err := h.allowEventRead(r, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	file, err := h.svc.EventArtistProductPhoto(r.Context(), id, artistID, productID)
 	if err != nil {
 		writeError(w, err)
@@ -162,6 +198,10 @@ func (h *PortalEventsHandler) GetTradingTerms(w http.ResponseWriter, r *http.Req
 	}
 	id, err := pathID(r)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := h.allowEventRead(r, id); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -238,12 +278,58 @@ func (h *PortalEventsHandler) eventPage(w http.ResponseWriter, r *http.Request) 
 	return id, page, nil
 }
 
+func (h *PortalEventsHandler) eventIntake(w http.ResponseWriter, r *http.Request) (uuid.UUID, *service.Page, string, error) {
+	id, page, err := h.eventPage(w, r)
+	if err != nil {
+		return uuid.Nil, nil, "", err
+	}
+	return id, page, intakeQuery(r), nil
+}
+
+func intakeQuery(r *http.Request) string {
+	return strings.TrimSpace(r.URL.Query().Get("q"))
+}
+
 func (h *PortalEventsHandler) Get(w http.ResponseWriter, r *http.Request) {
-	portalGet(w, r, h.svc, (*service.PortalService).GetEvent)
+	actor, id, ok := h.eventActor(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.svc.GetEventFor(r.Context(), actor, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
 }
 
 func (h *PortalEventsHandler) Overview(w http.ResponseWriter, r *http.Request) {
-	portalGet(w, r, h.svc, (*service.PortalService).GetEventOverview)
+	actor, id, ok := h.eventActor(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.svc.GetEventOverviewFor(r.Context(), actor, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *PortalEventsHandler) allowEventRead(r *http.Request, id uuid.UUID) error {
+	actor, err := portalActor(r)
+	if err != nil {
+		return err
+	}
+	return h.svc.AllowEventRead(r.Context(), actor, id, domain.PermEventListView, "leader", "artist_manager")
+}
+
+func (h *PortalEventsHandler) allowLeaderRead(r *http.Request, id uuid.UUID, slug string) error {
+	actor, err := portalActor(r)
+	if err != nil {
+		return err
+	}
+	return h.svc.AllowEventRead(r.Context(), actor, id, slug, "leader")
 }
 
 func (h *PortalEventsHandler) Create(w http.ResponseWriter, r *http.Request) {

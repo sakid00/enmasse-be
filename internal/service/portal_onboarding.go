@@ -34,15 +34,17 @@ type rosterMember struct {
 }
 
 type EventArtistView struct {
-	ID          string `json:"id"`
-	ArtistID    string `json:"artistId"`
-	FirstName   string `json:"firstName"`
-	LastName    string `json:"lastName"`
-	ArtistName  string `json:"artistName"`
-	Email       string `json:"email"`
-	City        string `json:"city"`
-	Nationality string `json:"nationality"`
-	Source      string `json:"source"`
+	ID           string `json:"id"`
+	ArtistID     string `json:"artistId"`
+	FirstName    string `json:"firstName"`
+	LastName     string `json:"lastName"`
+	ArtistName   string `json:"artistName"`
+	Email        string `json:"email"`
+	City         string `json:"city"`
+	Nationality  string `json:"nationality"`
+	Source       string `json:"source"`
+	ReviewStatus string `json:"reviewStatus"`
+	HasPhoto     bool   `json:"hasPhoto"`
 }
 
 func (s *PortalService) VotedOnboardingArtists(ctx context.Context, eventID uuid.UUID) ([]ShortlistArtist, error) {
@@ -63,7 +65,7 @@ func (s *PortalService) ConfirmOnboarding(ctx context.Context, actor domain.Port
 	if err := s.requireReady(reason); err != nil {
 		return err
 	}
-	if err := allow(actor, domain.PermEventDetailsUpdate); err != nil {
+	if err := s.allowEventWrite(ctx, actor, eventID, domain.PermEventDetailsUpdate); err != nil {
 		return err
 	}
 	details, err := s.curationDetail(ctx, eventID)
@@ -92,6 +94,20 @@ func (s *PortalService) ConfirmOnboarding(ctx context.Context, actor domain.Port
 	return nil
 }
 
+func (s *PortalService) ListEventArtistsFor(ctx context.Context, actor domain.PortalPrincipal, eventID uuid.UUID) ([]EventArtistView, error) {
+	if err := s.AllowEventRead(ctx, actor, eventID, domain.PermEventListView, eventRoleLeader, eventRoleArtistManager); err != nil {
+		return nil, err
+	}
+	return s.ListEventArtists(ctx, eventID)
+}
+
+func (s *PortalService) GetEventArtistFor(ctx context.Context, actor domain.PortalPrincipal, eventID, artistID uuid.UUID) (*EventArtistDetail, error) {
+	if err := s.AllowEventRead(ctx, actor, eventID, domain.PermEventListView, eventRoleLeader, eventRoleArtistManager); err != nil {
+		return nil, err
+	}
+	return s.GetEventArtist(ctx, eventID, artistID)
+}
+
 func (s *PortalService) ListEventArtists(ctx context.Context, eventID uuid.UUID) ([]EventArtistView, error) {
 	if err := s.requireDB(); err != nil {
 		return nil, err
@@ -106,6 +122,9 @@ func (s *PortalService) ListEventArtists(ctx context.Context, eventID uuid.UUID)
 	out := make([]EventArtistView, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, eventArtistView(row))
+	}
+	if err := s.attachReviewStatus(ctx, eventID, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -132,17 +151,23 @@ func (s *PortalService) GetEventArtist(ctx context.Context, eventID, artistID uu
 	if err != nil {
 		return nil, err
 	}
+	status, _, err := s.reviewStatusFor(ctx, eventID, artistID)
+	if err != nil {
+		return nil, err
+	}
 	return &EventArtistDetail{
 		EventArtist: EventArtistView{
-			ID:          row.ID.String(),
-			ArtistID:    artist.ID,
-			FirstName:   artist.FirstName,
-			LastName:    artist.LastName,
-			ArtistName:  artist.ArtistName,
-			Email:       artist.Email,
-			City:        artist.City,
-			Nationality: artist.Nationality,
-			Source:      row.Source,
+			ID:           row.ID.String(),
+			ArtistID:     artist.ID,
+			FirstName:    artist.FirstName,
+			LastName:     artist.LastName,
+			ArtistName:   artist.ArtistName,
+			Email:        artist.Email,
+			City:         artist.City,
+			Nationality:  artist.Nationality,
+			Source:       row.Source,
+			ReviewStatus: status,
+			HasPhoto:     artist.PhotoURL != "",
 		},
 		Products: items,
 	}, nil
@@ -364,6 +389,9 @@ func (s *PortalService) finishOnboarding(
 	}
 	claims, err := s.writeRoster(ctx, q, details.EventListID, members)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureRosterReviews(ctx, q, details.EventListID, members); err != nil {
 		return nil, err
 	}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_details", details.ID, reason, requestID, ip, nil, phaseActivity{Phase: phase}); err != nil {

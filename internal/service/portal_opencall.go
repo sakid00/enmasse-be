@@ -35,7 +35,7 @@ type OpenCallListView struct {
 	Total  int64                     `json:"total"`
 }
 
-func (s *PortalService) ListEventOpenCall(ctx context.Context, id uuid.UUID, page *Page) (*OpenCallListView, error) {
+func (s *PortalService) ListEventOpenCall(ctx context.Context, id uuid.UUID, page *Page, q string) (*OpenCallListView, error) {
 	if err := s.requireDB(); err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (s *PortalService) ListEventOpenCall(ctx context.Context, id uuid.UUID, pag
 	if err != nil {
 		return nil, err
 	}
-	items, total := slicePage(openCallViews(list.Items), page)
+	items, total := slicePage(filterOpenCallNames(openCallViews(list.Items), q), page)
 	return &OpenCallListView{
 		Closed: openCallClosed(details.PhaseSteps, time.Now()),
 		Items:  items,

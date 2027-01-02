@@ -138,6 +138,31 @@ type EventArtist struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
+type EventArtistFeedback struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	Note        string    `json:"note"`
+	Fields      []string  `json:"fields"`
+	Resolved    bool      `json:"resolved"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type EventArtistReview struct {
+	ID          uuid.UUID  `json:"id"`
+	EventListID uuid.UUID  `json:"event_list_id"`
+	ArtistID    uuid.UUID  `json:"artist_id"`
+	Status      string     `json:"status"`
+	Note        string     `json:"note"`
+	ReviewedBy  *uuid.UUID `json:"reviewed_by"`
+	Deleted     bool       `json:"deleted"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Fields      []string   `json:"fields"`
+}
+
 type EventCurator struct {
 	ID            uuid.UUID `json:"id"`
 	EventDetailID uuid.UUID `json:"event_detail_id"`
@@ -181,6 +206,16 @@ type EventList struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type EventStaff struct {
+	ID             uuid.UUID `json:"id"`
+	EventListID    uuid.UUID `json:"event_list_id"`
+	UserInternalID uuid.UUID `json:"user_internal_id"`
+	Role           string    `json:"role"`
+	Deleted        bool      `json:"deleted"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type EventStockItem struct {
 	ID          uuid.UUID `json:"id"`
 	EventListID uuid.UUID `json:"event_list_id"`
@@ -218,6 +253,21 @@ type FeatureFlag struct {
 	Version        string    `json:"version"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type IssueTicket struct {
+	ID          uuid.UUID `json:"id"`
+	EventListID uuid.UUID `json:"event_list_id"`
+	ArtistID    uuid.UUID `json:"artist_id"`
+	Subject     string    `json:"subject"`
+	Body        string    `json:"body"`
+	Status      string    `json:"status"`
+	OwnerRole   string    `json:"owner_role"`
+	Report      string    `json:"report"`
+	CreatedBy   uuid.UUID `json:"created_by"`
+	Deleted     bool      `json:"deleted"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type PasswordToken struct {

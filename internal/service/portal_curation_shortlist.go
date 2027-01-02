@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,7 +41,7 @@ func (s *PortalService) ConfirmShortlist(ctx context.Context, actor domain.Porta
 	if err := s.requireReady(reason); err != nil {
 		return err
 	}
-	if err := allow(actor, domain.PermEventDetailsUpdate); err != nil {
+	if err := s.allowEventWrite(ctx, actor, eventID, domain.PermEventDetailsUpdate); err != nil {
 		return err
 	}
 	details, err := s.curationDetail(ctx, eventID)
@@ -156,6 +157,18 @@ func (s *PortalService) saveShortlist(ctx context.Context, actor domain.PortalPr
 	if err != nil {
 		return nil, err
 	}
+	return s.writeShortlist(ctx, actor, details, ids, members, steps, phase, reason, requestID, ip)
+}
+
+func (s *PortalService) writeShortlist(
+	ctx context.Context,
+	actor domain.PortalPrincipal,
+	details store.EventDetail,
+	ids []uuid.UUID,
+	members []rosterMember,
+	steps json.RawMessage,
+	phase, reason, requestID, ip string,
+) ([]string, error) {
 	tx, q, err := s.begin(ctx, "portal curation shortlist")
 	if err != nil {
 		return nil, err
@@ -181,6 +194,9 @@ func (s *PortalService) saveShortlist(ctx context.Context, actor domain.PortalPr
 	}
 	claims, err := s.writeRoster(ctx, q, details.EventListID, members)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureRosterReviews(ctx, q, details.EventListID, members); err != nil {
 		return nil, err
 	}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_details", details.ID, reason, requestID, ip, nil, phaseActivity{Phase: phase}); err != nil {

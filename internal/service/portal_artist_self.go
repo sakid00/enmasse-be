@@ -32,27 +32,28 @@ var (
 const stockDescriptionMax = 2000
 
 type ArtistSelfProfile struct {
-	ID                 string `json:"id"`
-	UserID             string `json:"userId"`
-	Email              string `json:"email"`
-	Handle             string `json:"handle"`
-	FirstName          string `json:"firstName"`
-	LastName           string `json:"lastName"`
-	ArtistName         string `json:"artistName"`
-	Bio                string `json:"bio"`
-	Nationality        string `json:"nationality"`
-	Address            string `json:"address"`
-	Province           string `json:"province"`
-	City               string `json:"city"`
-	District           string `json:"district"`
-	WhatsApp           string `json:"whatsapp"`
-	InstagramHandle    string `json:"instagramHandle"`
-	TwitterHandle      string `json:"twitterHandle"`
-	WebsiteURL         string `json:"websiteUrl"`
-	PhotoURL           string `json:"photoUrl"`
-	PassportNumber     string `json:"passportNumber"`
-	PassportPhotoURL   string `json:"passportPhotoUrl"`
-	OnboardingComplete bool   `json:"onboardingComplete"`
+	ID                 string             `json:"id"`
+	UserID             string             `json:"userId"`
+	Email              string             `json:"email"`
+	Handle             string             `json:"handle"`
+	FirstName          string             `json:"firstName"`
+	LastName           string             `json:"lastName"`
+	ArtistName         string             `json:"artistName"`
+	Bio                string             `json:"bio"`
+	Nationality        string             `json:"nationality"`
+	Address            string             `json:"address"`
+	Province           string             `json:"province"`
+	City               string             `json:"city"`
+	District           string             `json:"district"`
+	WhatsApp           string             `json:"whatsapp"`
+	InstagramHandle    string             `json:"instagramHandle"`
+	TwitterHandle      string             `json:"twitterHandle"`
+	WebsiteURL         string             `json:"websiteUrl"`
+	PhotoURL           string             `json:"photoUrl"`
+	PassportNumber     string             `json:"passportNumber"`
+	PassportPhotoURL   string             `json:"passportPhotoUrl"`
+	OnboardingComplete bool               `json:"onboardingComplete"`
+	Reviews            []ArtistReviewSelf `json:"reviews"`
 }
 
 type ArtistBankingView struct {
@@ -93,6 +94,8 @@ type ArtistProductList struct {
 	SKUPrefix     string          `json:"skuPrefix"`
 	TermsUploaded bool            `json:"termsUploaded"`
 	TermsAgreed   bool            `json:"termsAgreed"`
+	ReviewStatus  string          `json:"reviewStatus"`
+	ReviewNote    string          `json:"reviewNote"`
 }
 
 type PatchArtistSelfInput struct {
@@ -163,19 +166,8 @@ func (s *PortalService) PatchArtistSelfProfile(ctx context.Context, actor domain
 			return nil, err
 		}
 	}
-	tx, q, err := s.begin(ctx, "portal artist profile")
+	updated, err := s.writeArtistSelfProfile(ctx, actor, artist, user, next, requestID, ip)
 	if err != nil {
-		return nil, err
-	}
-	defer rollback(ctx, tx)
-	updated, err := q.UpdateArtistOnboardingProfile(ctx, next)
-	if err != nil {
-		return nil, err
-	}
-	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", artist.ID, artistSelfReason, requestID, ip, artistSelfView(artist, user), artistSelfView(updated, user)); err != nil {
-		return nil, err
-	}
-	if err := commit(ctx, tx, "portal artist profile"); err != nil {
 		return nil, err
 	}
 	view, err := s.artistSelfProfileView(ctx, updated, user)
@@ -183,6 +175,35 @@ func (s *PortalService) PatchArtistSelfProfile(ctx context.Context, actor domain
 		return nil, err
 	}
 	return &view, nil
+}
+
+func (s *PortalService) writeArtistSelfProfile(
+	ctx context.Context,
+	actor domain.PortalPrincipal,
+	artist store.Artist,
+	user store.User,
+	next store.UpdateArtistOnboardingProfileParams,
+	requestID, ip string,
+) (store.Artist, error) {
+	tx, q, err := s.begin(ctx, "portal artist profile")
+	if err != nil {
+		return store.Artist{}, err
+	}
+	defer rollback(ctx, tx)
+	updated, err := q.UpdateArtistOnboardingProfile(ctx, next)
+	if err != nil {
+		return store.Artist{}, err
+	}
+	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", artist.ID, artistSelfReason, requestID, ip, artistSelfView(artist, user), artistSelfView(updated, user)); err != nil {
+		return store.Artist{}, err
+	}
+	if err := q.ResetArtistEventReviews(ctx, artist.ID); err != nil {
+		return store.Artist{}, err
+	}
+	if err := commit(ctx, tx, "portal artist profile"); err != nil {
+		return store.Artist{}, err
+	}
+	return updated, nil
 }
 
 func (s *PortalService) ArtistBanking(ctx context.Context, actor domain.PortalPrincipal) (*ArtistBankingView, error) {
@@ -244,11 +265,17 @@ func (s *PortalService) ArtistProducts(ctx context.Context, actor domain.PortalP
 	if err != nil {
 		return nil, err
 	}
+	status, note, err := s.reviewStatusFor(ctx, eventID, actor.ArtistID)
+	if err != nil {
+		return nil, err
+	}
 	return &ArtistProductList{
 		Items:         items,
 		SKUPrefix:     prefix,
 		TermsUploaded: uploaded,
 		TermsAgreed:   agreed,
+		ReviewStatus:  status,
+		ReviewNote:    note,
 	}, nil
 }
 
@@ -441,27 +468,47 @@ func (s *PortalService) saveBanking(ctx context.Context, actor domain.PortalPrin
 	if err != nil {
 		return nil, err
 	}
-	tx, q, err := s.begin(ctx, "portal artist banking")
-	if err != nil {
-		return nil, err
-	}
-	defer rollback(ctx, tx)
-	_, err = q.GetLiveArtistPayout(ctx, artistID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		_, err = q.CreateArtistPayout(ctx, store.CreateArtistPayoutParams(params))
-	} else if err == nil {
-		_, err = q.UpdateArtistPayout(ctx, params)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := mutationLog(ctx, q, actor.UserID, "update", "artist_payouts", artistID, reason, requestID, ip, nil, map[string]string{"changed": "payout"}); err != nil {
-		return nil, err
-	}
-	if err := commit(ctx, tx, "portal artist banking"); err != nil {
+	if err := s.persistBanking(ctx, actor, artistID, params, reason, requestID, ip); err != nil {
 		return nil, err
 	}
 	return s.bankingForArtist(ctx, artistID)
+}
+
+func (s *PortalService) persistBanking(
+	ctx context.Context,
+	actor domain.PortalPrincipal,
+	artistID uuid.UUID,
+	params store.UpdateArtistPayoutParams,
+	reason, requestID, ip string,
+) error {
+	tx, q, err := s.begin(ctx, "portal artist banking")
+	if err != nil {
+		return err
+	}
+	defer rollback(ctx, tx)
+	if err := writeArtistPayout(ctx, q, artistID, params); err != nil {
+		return err
+	}
+	if err := mutationLog(ctx, q, actor.UserID, "update", "artist_payouts", artistID, reason, requestID, ip, nil, map[string]string{"changed": "payout"}); err != nil {
+		return err
+	}
+	if err := q.ResetArtistEventReviews(ctx, artistID); err != nil {
+		return err
+	}
+	return commit(ctx, tx, "portal artist banking")
+}
+
+func writeArtistPayout(ctx context.Context, q *store.Queries, artistID uuid.UUID, params store.UpdateArtistPayoutParams) error {
+	_, err := q.GetLiveArtistPayout(ctx, artistID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		_, err = q.CreateArtistPayout(ctx, store.CreateArtistPayoutParams(params))
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	_, err = q.UpdateArtistPayout(ctx, params)
+	return err
 }
 
 func cleanBankingInput(in ArtistBankingInput) (ArtistBankingInput, error) {
@@ -677,7 +724,10 @@ func (s *PortalService) requireArtistEventOpen(ctx context.Context, actor domain
 	if event.Status != "planned" && event.Status != "running" {
 		return errArtistEvent
 	}
-	return s.requireTradingTermsAgreed(ctx, eventID, actor.ArtistID)
+	if err := s.requireTradingTermsAgreed(ctx, eventID, actor.ArtistID); err != nil {
+		return err
+	}
+	return s.requireArtistAccepted(ctx, eventID, actor.ArtistID)
 }
 
 func (s *PortalService) ownStockItem(ctx context.Context, artistID, eventID, productID uuid.UUID) (store.EventStockItem, error) {
@@ -929,6 +979,11 @@ func (s *PortalService) artistSelfProfileView(ctx context.Context, artist store.
 		return ArtistSelfProfile{}, err
 	}
 	view.OnboardingComplete = artistOnboardingComplete(artist, bank)
+	reviews, err := s.artistReviewNotes(ctx, artist.ID)
+	if err != nil {
+		return ArtistSelfProfile{}, err
+	}
+	view.Reviews = reviews
 	return view, nil
 }
 
@@ -998,6 +1053,7 @@ func artistSelfView(artist store.Artist, user store.User) ArtistSelfProfile {
 		PhotoURL:         deref(artist.PhotoUrl),
 		PassportNumber:   deref(artist.PassportNumber),
 		PassportPhotoURL: deref(artist.PassportPhotoUrl),
+		Reviews:          []ArtistReviewSelf{},
 	}
 }
 

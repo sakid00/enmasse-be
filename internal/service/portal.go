@@ -219,11 +219,12 @@ type UserInternalView struct {
 }
 
 type PortalProfile struct {
-	User        UserView         `json:"user"`
-	Profile     UserInternalView `json:"profile"`
-	Roles       []string         `json:"roles"`
-	Permissions []string         `json:"permissions"`
-	Bypass      bool             `json:"bypass"`
+	User               UserView         `json:"user"`
+	Profile            UserInternalView `json:"profile"`
+	Roles              []string         `json:"roles"`
+	Permissions        []string         `json:"permissions"`
+	Bypass             bool             `json:"bypass"`
+	AssignedEventStaff bool             `json:"assignedEventStaff"`
 }
 
 func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (*PortalProfile, error) {
@@ -252,12 +253,17 @@ func (s *PortalService) Profile(ctx context.Context, p domain.PortalPrincipal) (
 		perms = nonempty(perms)
 	}
 	view := userInternalView(row, user, roles)
+	assigned, err := s.assignedEventStaff(ctx, p)
+	if err != nil {
+		return nil, err
+	}
 	return &PortalProfile{
-		User:        userView(user),
-		Profile:     view,
-		Roles:       roles,
-		Permissions: perms,
-		Bypass:      p.Bypass,
+		User:               userView(user),
+		Profile:            view,
+		Roles:              roles,
+		Permissions:        perms,
+		Bypass:             p.Bypass,
+		AssignedEventStaff: assigned,
 	}, nil
 }
 

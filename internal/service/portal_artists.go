@@ -161,6 +161,9 @@ func (s *PortalService) patchArtistProfile(ctx context.Context, actor domain.Por
 	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", id, reason, requestID, ip, artistProfileSnapshot(cur), artistProfileSnapshot(updated)); err != nil {
 		return err
 	}
+	if err := q.ResetArtistEventReviews(ctx, id); err != nil {
+		return err
+	}
 	return commit(ctx, tx, "portal artist profile")
 }
 
