@@ -18,7 +18,7 @@ func (s *PortalService) PutEventTradingTerms(ctx context.Context, actor domain.P
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
-	if err := allow(actor, domain.PermEventDetailsUpdate); err != nil {
+	if err := s.requireEventLeader(ctx, actor, eventID); err != nil {
 		return nil, err
 	}
 	details, err := s.db.Queries.GetEventDetailsByListID(ctx, eventID)
@@ -51,7 +51,7 @@ func (s *PortalService) PutEventTradingTerms(ctx context.Context, actor domain.P
 	if err := commit(ctx, tx, "portal event trading terms"); err != nil {
 		return nil, err
 	}
-	return s.GetEvent(ctx, eventID)
+	return s.GetEventFor(ctx, actor, eventID)
 }
 
 func (s *PortalService) storeTradingTermsPDF(ctx context.Context, eventID uuid.UUID, raw []byte) (string, error) {

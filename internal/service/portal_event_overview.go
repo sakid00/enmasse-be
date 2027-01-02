@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/sakid00/enmasse-be/internal/domain"
 	"github.com/sakid00/enmasse-be/internal/store"
 )
 
@@ -25,6 +26,13 @@ type EventOverviewView struct {
 	DeclaredGmv          int64  `json:"declaredGmv"`
 	ArtistsWithStock     int64  `json:"artistsWithStock"`
 	HasTradingTerms      bool   `json:"hasTradingTerms"`
+}
+
+func (s *PortalService) GetEventOverviewFor(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID) (*EventOverviewView, error) {
+	if err := s.AllowEventRead(ctx, actor, id, domain.PermEventListView, eventRoleLeader, eventRoleArtistManager); err != nil {
+		return nil, err
+	}
+	return s.GetEventOverview(ctx, id)
 }
 
 func (s *PortalService) GetEventOverview(ctx context.Context, id uuid.UUID) (*EventOverviewView, error) {

@@ -141,6 +141,21 @@ func portalRoleFromCtx(ctx context.Context) string {
 	return role
 }
 
+func RequireInternal(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, err := PrincipalFromCtx(r.Context())
+		if err != nil {
+			writeAuthError(w, domain.ErrUnauthorized)
+			return
+		}
+		if p.ArtistID != uuid.Nil || p.CuratorID != uuid.Nil || p.UserInternalID == uuid.Nil {
+			writeAuthError(w, domain.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func RequireArtist(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := PrincipalFromCtx(r.Context())

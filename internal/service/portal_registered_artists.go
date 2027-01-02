@@ -31,7 +31,7 @@ type RegisteredArtistListView struct {
 	Total int64                  `json:"total"`
 }
 
-func (s *PortalService) ListEventRegisteredArtists(ctx context.Context, id uuid.UUID, page *Page) (*RegisteredArtistListView, error) {
+func (s *PortalService) ListEventRegisteredArtists(ctx context.Context, id uuid.UUID, page *Page, q string) (*RegisteredArtistListView, error) {
 	if err := s.requireDB(); err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (s *PortalService) ListEventRegisteredArtists(ctx context.Context, id uuid.
 	if err != nil {
 		return nil, fmt.Errorf("list registered artists: %w", err)
 	}
-	items, total := slicePage(orderRegistered(ids, rows), page)
+	items, total := slicePage(filterRegisteredNames(orderRegistered(ids, rows), q), page)
 	return &RegisteredArtistListView{Items: items, Total: total}, nil
 }
 

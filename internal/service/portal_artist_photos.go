@@ -68,6 +68,15 @@ func (s *PortalService) saveArtistPhoto(ctx context.Context, actor domain.Portal
 	if kind == artistimage.KindProfile {
 		stored = s.media.PublicURL(key)
 	}
+	return s.persistArtistPhoto(ctx, actor, artist, kind, stored, reason, requestID, ip)
+}
+
+func (s *PortalService) persistArtistPhoto(
+	ctx context.Context,
+	actor domain.PortalPrincipal,
+	artist store.Artist,
+	kind, stored, reason, requestID, ip string,
+) (store.Artist, error) {
 	tx, q, err := s.begin(ctx, "portal artist photo")
 	if err != nil {
 		return store.Artist{}, err
@@ -79,6 +88,9 @@ func (s *PortalService) saveArtistPhoto(ctx context.Context, actor domain.Portal
 	}
 	after := map[string]string{"changed": photoChangeName(kind)}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "artists", artist.ID, reason, requestID, ip, map[string]string{"changed": photoChangeName(kind)}, after); err != nil {
+		return store.Artist{}, err
+	}
+	if err := q.ResetArtistEventReviews(ctx, artist.ID); err != nil {
 		return store.Artist{}, err
 	}
 	if err := commit(ctx, tx, "portal artist photo"); err != nil {

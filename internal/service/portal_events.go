@@ -87,17 +87,19 @@ type EventView struct {
 	Details    *EventDetailView `json:"details"`
 	CreatedAt  string           `json:"createdAt"`
 	UpdatedAt  string           `json:"updatedAt"`
+	MyRoles    []string         `json:"myRoles"`
 }
 
 type EventGroupView struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	UsesOpenCall bool   `json:"usesOpenCall"`
-	HasCuration  bool   `json:"hasCuration"`
-	HasArtists   bool   `json:"hasArtists"`
-	Phase        string `json:"phase"`
-	IconPng      string `json:"iconPng"`
-	PrimaryColor string `json:"primaryColor"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	UsesOpenCall bool     `json:"usesOpenCall"`
+	HasCuration  bool     `json:"hasCuration"`
+	HasArtists   bool     `json:"hasArtists"`
+	Phase        string   `json:"phase"`
+	IconPng      string   `json:"iconPng"`
+	PrimaryColor string   `json:"primaryColor"`
+	MyRoles      []string `json:"myRoles"`
 }
 
 type cleanedDetail struct {
@@ -142,28 +144,21 @@ func (s *PortalService) ListEvents(ctx context.Context, page Page) ([]EventView,
 	return out, total, nil
 }
 
-func (s *PortalService) ListEventGroups(ctx context.Context) ([]EventGroupView, error) {
+func (s *PortalService) ListEventGroups(ctx context.Context, actor domain.PortalPrincipal) ([]EventGroupView, error) {
+	if err := staffActor(actor); err != nil {
+		return nil, err
+	}
 	if err := s.requireDB(); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Queries.ListEventGroups(ctx)
+	roles, err := s.staffRolesByEvent(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]EventGroupView, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, EventGroupView{
-			ID:           row.ID.String(),
-			Name:         row.Name,
-			UsesOpenCall: row.UsesOpenCall,
-			HasCuration:  hasCurationStep(row.PhaseSteps),
-			HasArtists:   row.HasArtists,
-			Phase:        currentPhase(row.PhaseSteps, row.Phase, time.Now()),
-			IconPng:      encodeIcon(row.IconPng),
-			PrimaryColor: row.PrimaryColor,
-		})
+	if actor.Bypass || actor.Allows(domain.PermEventListView) {
+		return s.allEventGroups(ctx, roles)
 	}
-	return out, nil
+	return s.assignedEventGroups(ctx, actor, roles)
 }
 
 func (s *PortalService) GetEvent(ctx context.Context, id uuid.UUID) (*EventView, error) {
@@ -171,6 +166,22 @@ func (s *PortalService) GetEvent(ctx context.Context, id uuid.UUID) (*EventView,
 		return nil, err
 	}
 	return s.eventByID(ctx, s.db.Queries, id)
+}
+
+func (s *PortalService) GetEventFor(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID) (*EventView, error) {
+	if err := s.AllowEventRead(ctx, actor, id, domain.PermEventListView, eventRoleLeader, eventRoleArtistManager); err != nil {
+		return nil, err
+	}
+	view, err := s.GetEvent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	roles, err := s.eventStaffRoles(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	view.MyRoles = roles
+	return view, nil
 }
 
 func (s *PortalService) CreateEvent(ctx context.Context, actor domain.PortalPrincipal, name, status, reason, requestID, ip string, details *EventDetailInput) (*EventView, error) {
@@ -185,7 +196,7 @@ func (s *PortalService) PatchEvent(ctx context.Context, actor domain.PortalPrinc
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
-	if err := allow(actor, domain.PermEventListUpdate); err != nil {
+	if err := s.requireEventLeader(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	cur, err := s.GetEvent(ctx, id)
@@ -199,14 +210,14 @@ func (s *PortalService) PatchEvent(ctx context.Context, actor domain.PortalPrinc
 	if err := s.patchEventRow(ctx, actor, id, cur, cleanName, cleanStatus, reason, requestID, ip, details); err != nil {
 		return nil, err
 	}
-	return s.GetEvent(ctx, id)
+	return s.GetEventFor(ctx, actor, id)
 }
 
 func (s *PortalService) PatchEventDetails(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, reason, requestID, ip string, details EventDetailInput) (*EventView, error) {
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
-	if err := allow(actor, domain.PermEventDetailsUpdate); err != nil {
+	if err := s.requireEventLeader(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	cur, err := s.GetEvent(ctx, id)
@@ -223,7 +234,7 @@ func (s *PortalService) PatchEventDetails(ctx context.Context, actor domain.Port
 	if err := s.saveDetails(ctx, actor, id, cur, clean, reason, requestID, ip); err != nil {
 		return nil, err
 	}
-	return s.GetEvent(ctx, id)
+	return s.GetEventFor(ctx, actor, id)
 }
 
 func (s *PortalService) SoftDeleteEvent(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, reason, requestID, ip string) (*EventView, error) {
@@ -362,9 +373,6 @@ func addDetailsOnPatch(ctx context.Context, q *store.Queries, actor domain.Porta
 	if status == "done" || cur.Details != nil || details == nil {
 		return nil
 	}
-	if err := allow(actor, domain.PermEventDetailsCreate); err != nil {
-		return err
-	}
 	clean, err := cleanEventDetails(details)
 	if err != nil {
 		return err
@@ -379,9 +387,6 @@ func (s *PortalService) saveDetails(ctx context.Context, actor domain.PortalPrin
 	}
 	defer rollback(ctx, tx)
 	if cur.Details == nil {
-		if err := allow(actor, domain.PermEventDetailsCreate); err != nil {
-			return err
-		}
 		if err := insertDetails(ctx, q, actor, listID, clean, reason, requestID, ip); err != nil {
 			return err
 		}
@@ -395,7 +400,7 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	if err := s.requireReady(reason); err != nil {
 		return err
 	}
-	if err := allow(actor, domain.PermEventDetailsUpdate); err != nil {
+	if err := s.requireEventLeader(ctx, actor, eventID); err != nil {
 		return err
 	}
 	details, err := s.db.Queries.GetEventDetailsByListID(ctx, eventID)
@@ -417,6 +422,17 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	if err != nil {
 		return err
 	}
+	return s.writeCompletePhase(ctx, actor, details, members, steps, phase, reason, requestID, ip)
+}
+
+func (s *PortalService) writeCompletePhase(
+	ctx context.Context,
+	actor domain.PortalPrincipal,
+	details store.EventDetail,
+	members []rosterMember,
+	steps json.RawMessage,
+	phase, reason, requestID, ip string,
+) error {
 	tx, q, err := s.begin(ctx, "portal phase complete")
 	if err != nil {
 		return err
@@ -431,6 +447,9 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	}
 	claims, err := s.writeRoster(ctx, q, details.EventListID, members)
 	if err != nil {
+		return err
+	}
+	if err := s.ensureRosterReviews(ctx, q, details.EventListID, members); err != nil {
 		return err
 	}
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_details", details.ID, reason, requestID, ip, nil, phaseActivity{Phase: phase}); err != nil {

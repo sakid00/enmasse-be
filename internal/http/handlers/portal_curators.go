@@ -277,21 +277,7 @@ func (h *PortalCuratorsHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PortalCuratorsHandler) Shortlist(w http.ResponseWriter, r *http.Request) {
-	if h.svc == nil {
-		writeError(w, domain.ErrUnavailable)
-		return
-	}
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	items, err := h.svc.VotedArtists(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, itemList[service.ShortlistArtist]{Items: items})
+	h.writeVoted(w, r, (*service.PortalService).VotedArtists)
 }
 
 func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) {
@@ -299,6 +285,14 @@ func (h *PortalCuratorsHandler) Confirm(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *PortalCuratorsHandler) OnboardingShortlist(w http.ResponseWriter, r *http.Request) {
+	h.writeVoted(w, r, (*service.PortalService).VotedOnboardingArtists)
+}
+
+func (h *PortalCuratorsHandler) writeVoted(
+	w http.ResponseWriter,
+	r *http.Request,
+	load func(*service.PortalService, context.Context, uuid.UUID) ([]service.ShortlistArtist, error),
+) {
 	if h.svc == nil {
 		writeError(w, domain.ErrUnavailable)
 		return
@@ -308,7 +302,11 @@ func (h *PortalCuratorsHandler) OnboardingShortlist(w http.ResponseWriter, r *ht
 		writeError(w, err)
 		return
 	}
-	items, err := h.svc.VotedOnboardingArtists(r.Context(), id)
+	if err := h.allowLeaderRead(r, id); err != nil {
+		writeError(w, err)
+		return
+	}
+	items, err := load(h.svc, r.Context(), id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -318,6 +316,14 @@ func (h *PortalCuratorsHandler) OnboardingShortlist(w http.ResponseWriter, r *ht
 
 func (h *PortalCuratorsHandler) ConfirmOnboarding(w http.ResponseWriter, r *http.Request) {
 	h.confirmVotes(w, r, (*service.PortalService).ConfirmOnboarding)
+}
+
+func (h *PortalCuratorsHandler) allowLeaderRead(r *http.Request, id uuid.UUID) error {
+	actor, err := portalActor(r)
+	if err != nil {
+		return err
+	}
+	return h.svc.AllowEventRead(r.Context(), actor, id, domain.PermEventDetailsUpdate, "leader")
 }
 
 func (h *PortalCuratorsHandler) confirmVotes(
