@@ -31,7 +31,7 @@ CREATE UNIQUE INDEX idx_event_artist_reviews_live
     ON event_artist_reviews (event_list_id, artist_id) WHERE NOT deleted;
 
 INSERT INTO event_artist_reviews (event_list_id, artist_id, status)
-SELECT ea.event_list_id, ea.artist_id, 'pending'
+SELECT ea.event_list_id, ea.artist_id, 'accepted'
 FROM event_artists ea
 WHERE NOT ea.deleted
   AND NOT EXISTS (

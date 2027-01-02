@@ -90,21 +90,52 @@ func (s *PortalService) AllowEventRead(ctx context.Context, actor domain.PortalP
 	return domain.ErrForbidden
 }
 
-func (s *PortalService) requireEventLeader(ctx context.Context, actor domain.PortalPrincipal, eventID uuid.UUID) error {
+func (s *PortalService) allowEventWrite(ctx context.Context, actor domain.PortalPrincipal, eventID uuid.UUID, slug string) error {
 	if err := staffActor(actor); err != nil {
 		return err
 	}
-	if actor.Bypass {
+	if eventWriteAllowed(actor, slug, nil) {
 		return nil
 	}
 	roles, err := s.eventStaffRoles(ctx, actor, eventID)
 	if err != nil {
 		return err
 	}
-	if hasEventRole(roles, eventRoleLeader) {
+	if eventWriteAllowed(actor, slug, roles) {
 		return nil
 	}
 	return errNotEventLeader
+}
+
+func (s *PortalService) allowDetailsCreate(ctx context.Context, actor domain.PortalPrincipal, eventID uuid.UUID) error {
+	if err := staffActor(actor); err != nil {
+		return err
+	}
+	if detailsCreateAllowed(actor, nil) {
+		return nil
+	}
+	roles, err := s.eventStaffRoles(ctx, actor, eventID)
+	if err != nil {
+		return err
+	}
+	if detailsCreateAllowed(actor, roles) {
+		return nil
+	}
+	return domain.ErrForbidden
+}
+
+func eventWriteAllowed(actor domain.PortalPrincipal, slug string, roles []string) bool {
+	if actor.Bypass || (slug != "" && actor.Allows(slug)) {
+		return true
+	}
+	return hasEventRole(roles, eventRoleLeader)
+}
+
+func detailsCreateAllowed(actor domain.PortalPrincipal, roles []string) bool {
+	if actor.Bypass || actor.Allows(domain.PermEventDetailsCreate) {
+		return true
+	}
+	return hasEventRole(roles, eventRoleLeader)
 }
 
 func (s *PortalService) requireArtistManager(ctx context.Context, actor domain.PortalPrincipal, eventID uuid.UUID) error {

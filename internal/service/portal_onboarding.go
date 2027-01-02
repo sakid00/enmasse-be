@@ -65,7 +65,7 @@ func (s *PortalService) ConfirmOnboarding(ctx context.Context, actor domain.Port
 	if err := s.requireReady(reason); err != nil {
 		return err
 	}
-	if err := s.requireEventLeader(ctx, actor, eventID); err != nil {
+	if err := s.allowEventWrite(ctx, actor, eventID, domain.PermEventDetailsUpdate); err != nil {
 		return err
 	}
 	details, err := s.curationDetail(ctx, eventID)

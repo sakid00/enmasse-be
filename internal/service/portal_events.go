@@ -172,6 +172,10 @@ func (s *PortalService) GetEventFor(ctx context.Context, actor domain.PortalPrin
 	if err := s.AllowEventRead(ctx, actor, id, domain.PermEventListView, eventRoleLeader, eventRoleArtistManager); err != nil {
 		return nil, err
 	}
+	return s.eventViewAfterWrite(ctx, actor, id)
+}
+
+func (s *PortalService) eventViewAfterWrite(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID) (*EventView, error) {
 	view, err := s.GetEvent(ctx, id)
 	if err != nil {
 		return nil, err
@@ -196,7 +200,7 @@ func (s *PortalService) PatchEvent(ctx context.Context, actor domain.PortalPrinc
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
-	if err := s.requireEventLeader(ctx, actor, id); err != nil {
+	if err := s.allowEventWrite(ctx, actor, id, domain.PermEventListUpdate); err != nil {
 		return nil, err
 	}
 	cur, err := s.GetEvent(ctx, id)
@@ -210,14 +214,14 @@ func (s *PortalService) PatchEvent(ctx context.Context, actor domain.PortalPrinc
 	if err := s.patchEventRow(ctx, actor, id, cur, cleanName, cleanStatus, reason, requestID, ip, details); err != nil {
 		return nil, err
 	}
-	return s.GetEventFor(ctx, actor, id)
+	return s.eventViewAfterWrite(ctx, actor, id)
 }
 
 func (s *PortalService) PatchEventDetails(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, reason, requestID, ip string, details EventDetailInput) (*EventView, error) {
 	if err := s.requireReady(reason); err != nil {
 		return nil, err
 	}
-	if err := s.requireEventLeader(ctx, actor, id); err != nil {
+	if err := s.allowEventWrite(ctx, actor, id, domain.PermEventDetailsUpdate); err != nil {
 		return nil, err
 	}
 	cur, err := s.GetEvent(ctx, id)
@@ -234,7 +238,7 @@ func (s *PortalService) PatchEventDetails(ctx context.Context, actor domain.Port
 	if err := s.saveDetails(ctx, actor, id, cur, clean, reason, requestID, ip); err != nil {
 		return nil, err
 	}
-	return s.GetEventFor(ctx, actor, id)
+	return s.eventViewAfterWrite(ctx, actor, id)
 }
 
 func (s *PortalService) SoftDeleteEvent(ctx context.Context, actor domain.PortalPrincipal, id uuid.UUID, reason, requestID, ip string) (*EventView, error) {
@@ -363,15 +367,18 @@ func (s *PortalService) patchEventRow(ctx context.Context, actor domain.PortalPr
 	if err := mutationLog(ctx, q, actor.UserID, "update", "event_list", id, reason, requestID, ip, cur, row); err != nil {
 		return err
 	}
-	if err := addDetailsOnPatch(ctx, q, actor, id, status, cur, details, reason, requestID, ip); err != nil {
+	if err := s.addDetailsOnPatch(ctx, q, actor, id, status, cur, details, reason, requestID, ip); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func addDetailsOnPatch(ctx context.Context, q *store.Queries, actor domain.PortalPrincipal, id uuid.UUID, status string, cur *EventView, details *EventDetailInput, reason, requestID, ip string) error {
+func (s *PortalService) addDetailsOnPatch(ctx context.Context, q *store.Queries, actor domain.PortalPrincipal, id uuid.UUID, status string, cur *EventView, details *EventDetailInput, reason, requestID, ip string) error {
 	if status == "done" || cur.Details != nil || details == nil {
 		return nil
+	}
+	if err := s.allowDetailsCreate(ctx, actor, id); err != nil {
+		return err
 	}
 	clean, err := cleanEventDetails(details)
 	if err != nil {
@@ -387,6 +394,9 @@ func (s *PortalService) saveDetails(ctx context.Context, actor domain.PortalPrin
 	}
 	defer rollback(ctx, tx)
 	if cur.Details == nil {
+		if err := s.allowDetailsCreate(ctx, actor, listID); err != nil {
+			return err
+		}
 		if err := insertDetails(ctx, q, actor, listID, clean, reason, requestID, ip); err != nil {
 			return err
 		}
@@ -400,7 +410,7 @@ func (s *PortalService) CompletePhase(ctx context.Context, actor domain.PortalPr
 	if err := s.requireReady(reason); err != nil {
 		return err
 	}
-	if err := s.requireEventLeader(ctx, actor, eventID); err != nil {
+	if err := s.allowEventWrite(ctx, actor, eventID, domain.PermEventDetailsUpdate); err != nil {
 		return err
 	}
 	details, err := s.db.Queries.GetEventDetailsByListID(ctx, eventID)
